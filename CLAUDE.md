@@ -46,7 +46,9 @@ Theme: **safety for oil and gas critical infrastructure**.
 - `web/` — static website (story, two games, results, topology map). `index_v1_backup.html`
   is an old copy and is git-ignored.
 - `reports/`, `research_notes/` — research reports and saved evaluation runs.
-- `data/hai/` — HAI dataset (~150 MB), git-ignored; download it yourself (see README).
+- `data/hai/` — HAI 22.04 dataset (~150 MB), committed unmodified under CC BY-SA 4.0 (see its README).
+- `models/tank-rig-3d.html` — interactive 3D plan of the tabletop rig (verdicts are scripted; it loads
+  three.js from the internet, so it does NOT work offline).
 - Demo media in the root: `demo*.gif`, `accuracy_dashboard.png`, `fault_or_attack_grid.png`,
   `mind_map.svg`, `topology_map.svg`.
 - Not in this repo: the old `fault_sim.py` / `fault_sim_gui.py` (Tkinter window). The
@@ -61,7 +63,7 @@ python "FAULT OR ATTACK.py" --mystery         # live demo of a hidden scenario
 python "FAULT OR ATTACK.py" --eval 20         # accuracy over 20 seeds
 python "FAULT OR ATTACK.py" --admin           # control-room console in the browser
 python "FAULT OR ATTACK.py" --web             # regenerate web/data.js
-python -m unittest discover -s tests          # tests (HAI test skips without the data)
+python -m unittest discover -s tests          # tests (2 skip without matplotlib)
 python -m http.server 8765 --directory web    # serve the website locally
 ```
 The simulator and detector use only the standard library (Python 3.10+);

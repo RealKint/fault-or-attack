@@ -3,8 +3,8 @@
 __pycache__/
 *.pyc
 
-# Real HAI dataset: about 150 MB, download it yourself (see README)
-data/hai/
+# Text extracted from the HAI PDF (the CSVs and the PDF themselves are committed)
+data/hai/tech.txt
 
 # Editor and tool folders
 .idea/
