@@ -80,6 +80,9 @@ class Record:
     interface: float | None = None  # hard-wired water-interface probe: height of the water layer, % of tank
     wall: float | None = None   # hard-wired electrical-resistance corrosion probe: corrosion allowance left, %
     it_alert: bool = False      # the office IT security team has an open incident (e.g. ransomware on office PCs)
+    observed_fields: frozenset[str] | None = None  # CSV: inputs actually observed this second; None = simulator
+    seal_cmd: bool | None = None   # proposed rig: controller's seal-open command
+    seal_open: bool | None = None  # proposed rig: independent reed-switch feedback
 
 
 def screen_alarm(trusted: float, power_ok: bool, mismatch: bool, a_lost: bool, backup: bool,

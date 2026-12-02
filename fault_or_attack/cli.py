@@ -77,6 +77,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--web", action="store_true",
                    help="record every demonstration for the website (writes web/data.js; open web/index.html). "
                         "Use --eval SEEDS to change how many seeds the results section scores (default 20)")
+    p.add_argument("--rig-export", metavar="FILE.json",
+                   help="export all two-tank planning cases with actual detector verdicts; uses --ticks, --inject-at "
+                        "and --seed. No browser or hardware is needed")
     adm = p.add_argument_group("admin console (control-room screen in your browser)")
     adm.add_argument("--admin", action="store_true",
                      help="start the admin console: live readings, the detector's verdicts, incidents to acknowledge "
@@ -95,6 +98,30 @@ def main(argv: list[str] | None = None) -> None:
                      help="with --admin: simulate a tank WITHOUT backup sensor B (it is fitted by default)")
     adm.add_argument("--no-log", action="store_true", help="with --admin: do not write the audit log to admin_logs/")
     args = p.parse_args(argv)
+    if args.rig_export:
+        clashes = [flag for flag, used in (("--admin", args.admin), ("--web", args.web), ("--hai", args.hai),
+                   ("--realistic", args.realistic), ("--fault", args.fault), ("--attack", args.attack),
+                   ("--all", args.all), ("--eval", args.eval is not None), ("--live", args.live),
+                   ("--mystery", args.mystery), ("--dashboard", args.dashboard), ("--make-sample", args.make_sample),
+                   ("--stress", args.stress), ("--physical", args.physical), ("--sweep", args.sweep),
+                   ("--mixed", args.mixed), ("--it", args.it), ("--healthy", args.healthy is not None),
+                   ("--backup", args.backup), ("--mode", args.mode != "permanent"), ("--plot", args.plot),
+                   ("--save", args.save), ("--replay-csv", args.replay_csv), ("--columns", args.columns),
+                   ("--no-backup", args.no_backup), ("--no-log", args.no_log), ("--password", args.password),
+                   ("--port", args.port != 8800), ("--host", args.host != "127.0.0.1")) if used]
+        if clashes:
+            p.error("--rig-export runs its own two-tank model; cannot combine with " + ", ".join(clashes))
+        from .rig import export_rig
+        try:
+            report = export_rig(args.rig_export, args.ticks, args.inject_at, args.seed)
+        except (ValueError, OSError) as error:
+            p.error(str(error))
+        for case in report["cases"].values():
+            first = case["first_firm_verdict"]
+            answer = f"{first['label']}: {first['culprit']} at {first['tick']} s" if first else "no firm verdict"
+            print(f"{case['name']}: {answer}; mass error {case['max_mass_error_l']:.2e} L")
+        print(f"Wrote {args.rig_export}. These are simulated results, not hardware validation.")
+        return
     if args.admin or args.make_sample:
         _admin(p, args, argv)
         return

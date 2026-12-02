@@ -9,6 +9,7 @@ A future Modbus or OPC UA source only has to provide the same three things: next
 from __future__ import annotations
 
 import csv
+import math
 from collections import deque
 from dataclasses import fields, replace
 
@@ -24,10 +25,10 @@ NEVER = 10 ** 12   # "the scenario has not been scheduled": a start second the p
 VISIBLE_FIELDS = (
     "tick", "sensor", "sensor_b", "pump_cmd", "pump_feedback", "outflow", "packets", "unknown_writes", "new_devices",
     "probe", "power_ok", "valve_cmd", "valve_pos", "switch_high", "switch_low", "tamper", "door", "work_order",
-    "bypass", "gas_alarm", "bund", "interface", "wall", "it_alert",
+    "bypass", "gas_alarm", "bund", "interface", "wall", "it_alert", "seal_cmd", "seal_open",
 )
 BOOL_FIELDS = {"pump_cmd", "pump_feedback", "probe", "power_ok", "switch_high", "switch_low", "tamper", "door",
-               "work_order", "bypass", "gas_alarm", "it_alert"}
+               "work_order", "bypass", "gas_alarm", "it_alert", "seal_cmd", "seal_open"}
 INT_FIELDS = {"tick", "packets", "unknown_writes", "new_devices"}
 
 # Scenarios offered in the lab panel, grouped the way an instructor thinks about them.
@@ -110,16 +111,26 @@ def _parse(name: str, text: str):
             return True
         if low in ("0", "false", "no", "off", "n", "f"):
             return False
+        if low not in ("0.0", "1.0"):
+            raise ValueError("expected a boolean (0/1, true/false, on/off)")
         return float(text) != 0
+    number = float(text)
+    if not math.isfinite(number):
+        raise ValueError("expected a finite number")
     if name in INT_FIELDS:
-        return int(float(text))
-    return float(text)
+        if number < 0 or not number.is_integer():
+            raise ValueError("expected a non-negative integer")
+        return int(number)
+    if name in ("sensor", "sensor_b", "valve_cmd", "valve_pos", "interface", "wall") and not 0 <= number <= 100:
+        raise ValueError("expected a percentage between 0 and 100")
+    if name in ("outflow", "bund") and number < 0:
+        raise ValueError("expected a non-negative reading")
+    return number
 
 
 class CsvSource:
-    """Recorded readings played back in order. Missing columns get a quiet default (no network events, power on,
-    no site signals). The detector only ever sees what a control room could see, so the hidden truth fields of
-    the Record are filled with neutral values that nothing reads."""
+    """Recorded readings at one-second intervals. Compatibility defaults are masked
+    by observed_fields: neither the detector nor the API may present them as measurements."""
 
     kind = "recorded"
     lab = False
@@ -129,14 +140,35 @@ class CsvSource:
         with open(path, newline="", encoding="utf-8-sig") as f:
             reader = csv.DictReader(f)
             header = reader.fieldnames or []
+            if len(set(header)) != len(header):
+                raise ValueError(f"{path}: duplicate column names")
             rename = {v: k for k, v in (column_map or {}).items()}   # file column -> our field
             cols = {rename.get(c, c).strip(): c for c in header}
+            if len(cols) != len(header):
+                raise ValueError(f"{path}: column mapping gives more than one column the same name")
             if "sensor" not in cols:
                 raise ValueError(f"{path}: needs a 'sensor' column (sensor A's level in %). Found: {header}. "
                                  "Use --columns to map your own names, e.g. --columns sensor=LIT101,pump_cmd=P101")
             self.rows = []
-            for row in reader:
-                self.rows.append({k: _parse(k, row[c]) for k, c in cols.items() if k in VISIBLE_FIELDS})
+            previous_tick = None
+            for line, row in enumerate(reader, 2):
+                parsed = {}
+                for k, c in cols.items():
+                    if k not in VISIBLE_FIELDS:
+                        continue
+                    try:
+                        parsed[k] = _parse(k, row[c])
+                    except (ValueError, TypeError) as e:
+                        raise ValueError(f"{path}, line {line}, column {c}: {e}") from None
+                tick = parsed.get("tick")
+                if "tick" in cols:
+                    if tick is None:
+                        raise ValueError(f"{path}, line {line}: tick is missing")
+                    if previous_tick is not None and tick != previous_tick + 1:
+                        raise ValueError(f"{path}, line {line}: ticks must advance by exactly one second; "
+                                         "resample the file before playback")
+                    previous_tick = tick
+                self.rows.append(parsed)
         if not self.rows:
             raise ValueError(f"{path}: no data rows")
         self.columns = sorted(k for k in cols if k in VISIBLE_FIELDS)
@@ -178,6 +210,9 @@ class CsvSource:
             tamper=get("tamper", False), door=get("door", False), work_order=get("work_order", False),
             bypass=get("bypass", False), gas_alarm=get("gas_alarm", False), bund=get("bund", 0.0),
             interface=row.get("interface"), wall=row.get("wall"), it_alert=get("it_alert", False),
+            observed_fields=frozenset(k for k, value in row.items()
+                                      if value is not None or k in ("sensor", "sensor_b")),
+            seal_cmd=row.get("seal_cmd"), seal_open=row.get("seal_open"),
         )
 
     def describe(self) -> dict:

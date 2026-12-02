@@ -12,7 +12,9 @@ from dataclasses import asdict
 
 from ..config import Config
 from ..detector import FaultOrAttackDetector, Verdict
+from ..explanation import explain
 from ..plant import Record
+from ..signals import has_signals
 from .demos import BY_ID as DEMOS, Demo
 from .incidents import IncidentLog
 from .sources import VISIBLE_FIELDS, CsvSource, SimulatedSource
@@ -85,8 +87,10 @@ class Engine:
         self.rollovers += 1
 
     def _point(self, r: Record, v: Verdict | None) -> dict:
-        return {"t": self.clock, "plant_t": r.tick, "a": r.sensor, "b": r.sensor_b, "pump": r.pump_cmd, "fb": r.pump_feedback,
-                "valve": r.valve_pos, "pk": r.packets, "v": v.label if v else None,
+        measured = lambda name: getattr(r, name) if has_signals(r, name) else None
+        return {"t": self.clock, "plant_t": r.tick, "a": r.sensor, "b": r.sensor_b,
+                "pump": measured("pump_cmd"), "fb": measured("pump_feedback"),
+                "valve": measured("valve_pos"), "pk": measured("packets"), "v": v.label if v else None,
                 # Plant truth, shown only when the instructor ticks "show the real level" in the lab panel.
                 "real": round(r.level, 2) if isinstance(self.source, SimulatedSource) else None}
 
@@ -190,7 +194,7 @@ class Engine:
         with self.lock:
             src = self.source
             rec = self.last
-            plant = {k: getattr(rec, k) for k in VISIBLE_FIELDS} if rec else None
+            plant = {k: getattr(rec, k) if has_signals(rec, k) else None for k in VISIBLE_FIELDS} if rec else None
             if plant is not None and isinstance(src, SimulatedSource):
                 plant["real"] = round(rec.level, 2)
             head = self.log.headline()
@@ -211,6 +215,7 @@ class Engine:
                 "speed": self.speed, "paused": self.paused, "finished": self.finished,
                 "uptime": int(time.time() - self.started),
                 "plant": plant,
+                "assessment": explain(head, rec) if rec else None,
                 "headline": None if head is None else {"id": head.id, "label": head.label, "culprit": head.culprit,
                                                        "reason": head.reason, "action": head.action,
                                                        "mitre": head.mitre, "playbook": head.playbook,
@@ -233,3 +238,14 @@ class Engine:
         d = asdict(v)
         d.pop("also", None)
         return d
+
+    def case_report(self) -> dict:
+        """A downloadable snapshot with evidence and limitations; never an automatic confirmation."""
+        with self.lock:
+            state = self.state()
+            inputs = dict(state["plant"]) if state["plant"] is not None else None
+            truth = {"main_percent": inputs.pop("real")} if inputs is not None and "real" in inputs else None
+            return {"schema_version": 1, "source": state["source"], "tick": state["tick"],
+                    "plant_tick": state["plant_tick"], "inputs": inputs, "simulation_truth": truth,
+                    "assessment": state["assessment"], "incidents": self.log.as_list(),
+                    "scope": "Software prototype. Simulation or recorded data, not a live plant safety system."}

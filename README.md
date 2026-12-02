@@ -12,6 +12,8 @@ Built for Hibiscus LEAP 2026 (Downstream Oil & Gas Safety, ICT Cybersecurity), B
 
 Faults obey physics. Attacks have to fake it.
 
+That is a guide for the checks, not proof of intent. Equipment failures can be abrupt, and a capable attacker can make forged readings agree with physics. The verdict is an investigation lead; its reasons and independent evidence matter.
+
 A leak loses water at a steady rate, an ageing sensor drifts slowly, a dead pump stops. An attacker who wants to cause damage without being seen has to forge readings, and forged readings leave marks: numbers that repeat exactly, a level that falls while the pump is running, a pump that starts by itself, or commands from a computer that is not the controller.
 
 The detector checks every reading against the tank's physics and the network, then says **FAULT** (send a technician) or **ATTACK** (call the cybersecurity team and, in Brunei, report it to BruCERT).
@@ -23,7 +25,7 @@ The detector checks every reading against the tank's physics and the network, th
 | Simple plant, 1,440 runs | 99.9% right |
 | Realistic plant (PI valve) | 93.0% right |
 | Normal running, 120 healthy hours per plant with rain, gas-detector tests, planned visits and the daily temperature swing | 0 false alarms on either plant |
-| Office IT hit (120 runs): plant fine, attack spreading to the control network, fault during the incident | 120 right |
+| Office IT incident policy (120 runs): no detected plant effect, possible spread, fault during the incident | Expected escalation response in 120/120 runs; this is not proof of the underlying cause |
 | Physical side: corrosion, wall thinning, water ingress, theft, tampering, drone damage, planned work (400 runs) | 400 right |
 | Physical side, two events at once (280 runs) | 200 right with both causes found; the 80 misses are the two theft cases listed under Known limits |
 | Smallest slow event caught every time (one-hour runs, random start) | corrosion leak or theft 0.01% of the tank per second (half a percent of normal flow), water ingress 0.005% |
@@ -74,7 +76,7 @@ python "FAULT OR ATTACK.py" --admin --replay-csv spoof.csv
 python "FAULT OR ATTACK.py" --admin --replay-csv historian.csv --columns sensor=LIT101,pump_cmd=P101
 ```
 
-Only a `sensor` column (sensor A, in %) is required. The others the detector can use are `tick, sensor_b, pump_cmd, pump_feedback, outflow, packets, unknown_writes, new_devices, probe, power_ok, valve_cmd, valve_pos, switch_high, switch_low, tamper, door, work_order, bypass, gas_alarm, bund, interface, wall, it_alert`; a missing column means "no signal" (for example, no network evidence). Add `--realistic` for a valve-controlled plant. This is the input a Modbus or historian connection would feed (see `research_notes/Ideas for later/Test on real Modbus traffic.md`).
+Only a `sensor` column (sensor A, in %) is required. The others the detector can use are `tick, sensor_b, pump_cmd, pump_feedback, outflow, packets, unknown_writes, new_devices, probe, power_ok, valve_cmd, valve_pos, switch_high, switch_low, tamper, door, work_order, bypass, gas_alarm, bund, interface, wall, it_alert, seal_cmd, seal_open`. Missing inputs disable the checks that need them; essential missing inputs produce UNKNOWN: Monitoring incomplete. Missing network logs are not treated as evidence of a quiet network. Explicit ticks must advance by one second. Add `--realistic` for a valve-controlled plant. This is the input a Modbus or historian connection would feed (see `research_notes/Ideas for later/Test on real Modbus traffic.md`).
 
 **Sharing it on a network.** It listens on this computer only. `--host 0.0.0.0 --password SECRET` lets other computers in the room open it; it refuses to do that without a password. The password travels unencrypted (plain HTTP), so use it only on a lab network you trust.
 
@@ -183,6 +185,8 @@ This matches a gap regulators are now naming. Australia's 2026 independent revie
 The playbook is a snapshot of a shared document; it is a student proposal, not legal advice.
 
 ## Known limits
+
+Software-only development now includes input-availability checks, a downloadable evidence report and a two-tank planning model whose verdicts come from the Python detector. See [Software work before the hardware arrives](<docs/Software prototype improvements.md>) for the assumptions, cases and explained commands. The existing 3D construction illustration still has scripted verdicts.
 
 Physical side, found by the deeper tests:
 - **Theft under cover of a work order.** If the thief is on site legitimately (a work order is open), the theft is reported as a FAULT "slow leak", not as theft. Insider risk needs personnel security, not only sensors.

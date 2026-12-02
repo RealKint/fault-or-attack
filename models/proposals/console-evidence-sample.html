@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fault or Attack · Control room</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect x=%222%22 y=%221%22 width=%2212%22 height=%2214%22 rx=%222%22 fill=%22%2320374a%22/%3E%3Crect x=%222%22 y=%228%22 width=%2212%22 height=%227%22 rx=%221%22 fill=%22%235f97c2%22/%3E%3C/svg%3E">
+<style>
+/* Same palette as the project website (its dark side): a control room runs dark so alarms stand out. */
+:root {
+  color-scheme: dark;
+  --bg: #0d1114; --panel: #161d22; --panel-2: #1d262d; --line: #2f3b44; --line-2: #3d4b55;
+  --ink: #e9ecee; --ink-2: #bcc4ca; --muted: #8f9aa3;
+  --water: #5f97c2; --water-soft: #20374a;
+  --fault: #e6a54a; --fault-soft: #3a2c16;
+  --attack: #f2658a; --attack-soft: #43202b;
+  --physical: #c38df0; --physical-soft: #33224a;
+  --unknown: #a598ec; --unknown-soft: #2c2748;
+  --it: #6cc3c9; --it-soft: #173539;
+  --ok: #86bb8e; --ok-soft: #1f3324;
+  --radius: 10px;
+  --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--font); }
+button, select, input, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--water); outline-offset: 2px; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+
+/* top bar */
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 18px;
+         border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+.brand { font-weight: 600; letter-spacing: .01em; margin-right: auto; }
+.brand span { color: var(--muted); font-weight: 400; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+        border: 1px solid var(--line-2); font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.dot.live { background: var(--ok); box-shadow: 0 0 0 3px #86bb8e33; }
+.dot.down { background: var(--attack); }
+header label { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+header input[type=text] { width: 150px; padding: 4px 8px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 6px; }
+
+main { padding: 14px 18px 40px; display: grid; gap: 14px; max-width: 1500px; margin: 0 auto; }
+
+/* status banner */
+.banner { border-radius: var(--radius); padding: 16px 20px; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+          gap: 10px 28px; border: 1px solid var(--line); background: var(--ok-soft); border-left: 8px solid var(--ok); }
+.banner h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: .02em; color: var(--ok); }
+.banner .culprit { font-size: 18px; margin-top: 2px; }
+.banner .reason { color: var(--ink-2); margin-top: 6px; }
+.banner .act { font-size: 14px; color: var(--ink-2); }
+.banner .act b { color: var(--ink); display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
+.banner .act p { margin: 0 0 8px; }
+.banner.FAULT { background: var(--fault-soft); border-left-color: var(--fault); } .banner.FAULT h1 { color: var(--fault); }
+.banner.ATTACK { background: var(--attack-soft); border-left-color: var(--attack); } .banner.ATTACK h1 { color: var(--attack); }
+.banner.PHYSICAL { background: var(--physical-soft); border-left-color: var(--physical); } .banner.PHYSICAL h1 { color: var(--physical); }
+.banner.UNKNOWN { background: var(--unknown-soft); border-left-color: var(--unknown); } .banner.UNKNOWN h1 { color: var(--unknown); }
+.banner.IT { background: var(--it-soft); border-left-color: var(--it); } .banner.IT h1 { color: var(--it); }
+/* confidence: how many independent families of evidence agree (detector.py, _grade) */
+.conf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; font-size: 14px; }
+.conf .lvl { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; padding: 2px 10px 2px 8px;
+             border-radius: 999px; background: #0d111488; border: 1px solid var(--line-2); }
+.conf .bars { display: inline-flex; gap: 2px; align-items: flex-end; }
+.conf .bars i { width: 4px; border-radius: 1px; background: var(--line-2); }
+.conf .bars i:nth-child(1) { height: 6px; } .conf .bars i:nth-child(2) { height: 9px; } .conf .bars i:nth-child(3) { height: 12px; }
+.conf .bars i.on { background: var(--ink); }
+.conf ul { list-style: none; margin: 2px 0 0; padding: 0; width: 100%; color: var(--ink-2); font-size: 13.5px; }
+.conf li::before { content: "✓ "; color: var(--ok); }
+.conf li.against::before { content: "✗ "; color: var(--fault); }
+.banner.ATTACK.unacked { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 4px #f2658a55; } }
+@media (prefers-reduced-motion: reduce) { .banner.ATTACK.unacked { animation: none; } }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+.panel h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600;
+            display: flex; align-items: center; gap: 10px; }
+.panel h2 .grow { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+.grid-top { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 14px; }
+.grid-read { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.grid-bottom { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 1100px) { .grid-bottom { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .grid-read { grid-template-columns: 1fr; } .banner { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .grid-top { grid-template-columns: 1fr; } main { padding: 10px; } header { position: static; } }
+
+/* tank */
+#tank { width: 100%; height: 290px; display: block; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ink-2); margin-top: 6px; }
+.sw { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+
+/* trend */
+#trend { width: 100%; height: 290px; display: block; }
+
+/* readings */
+dl.read { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 0; font-size: 14px; }
+dl.read dt { color: var(--muted); }
+dl.read dd { margin: 0; text-align: right; }
+.pill { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 12.5px; background: var(--panel-2); color: var(--ink-2); }
+.pill.on { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--fault-soft); color: var(--fault); }
+.pill.bad { background: var(--attack-soft); color: var(--attack); }
+#spark { width: 100%; height: 40px; display: block; margin: 8px 0 2px; }
+
+/* incidents */
+.tabs { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
+.tabs button { background: none; border: 0; padding: 3px 12px; cursor: pointer; font-size: 13px; color: var(--ink-2); }
+.tabs button[aria-pressed=true] { background: var(--panel-2); color: var(--ink); }
+.inc { border: 1px solid var(--line); border-left: 6px solid var(--line-2); border-radius: 8px; margin-bottom: 10px; background: var(--panel-2); }
+.inc.FAULT { border-left-color: var(--fault); } .inc.ATTACK { border-left-color: var(--attack); }
+.inc.PHYSICAL { border-left-color: var(--physical); } .inc.UNKNOWN { border-left-color: var(--unknown); } .inc.IT { border-left-color: var(--it); }
+.inc.resolved { opacity: .62; }
+.inc summary { list-style: none; cursor: pointer; padding: 10px 12px; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; }
+.inc summary::-webkit-details-marker { display: none; }
+.inc .t { font-weight: 600; }
+.inc .lab { font-size: 12px; letter-spacing: .06em; font-weight: 700; margin-right: 6px; }
+.inc.FAULT .lab { color: var(--fault); } .inc.ATTACK .lab { color: var(--attack); } .inc.PHYSICAL .lab { color: var(--physical); }
+.inc.UNKNOWN .lab { color: var(--unknown); } .inc.IT .lab { color: var(--it); }
+.inc .meta { font-size: 12.5px; color: var(--muted); grid-column: 1 / -1; }
+.st { font-size: 12px; padding: 1px 9px; border-radius: 999px; align-self: start; white-space: nowrap; }
+.st.new { background: var(--attack-soft); color: var(--attack); } .st.acknowledged { background: var(--fault-soft); color: var(--fault); }
+.st.resolved { background: var(--ok-soft); color: var(--ok); }
+.inc .body { padding: 0 12px 12px; font-size: 14px; }
+.inc .body p { margin: 6px 0; }
+.inc .body .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; display: block; }
+.hist { list-style: none; margin: 8px 0; padding: 0; font-size: 13px; border-left: 2px solid var(--line-2); }
+.hist li { padding: 2px 0 2px 10px; color: var(--ink-2); }
+.hist li .who { color: var(--ink); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+textarea { width: 100%; min-height: 54px; resize: vertical; background: var(--bg); border: 1px solid var(--line-2); border-radius: 6px; padding: 6px 8px; }
+select, input[type=number] { background: var(--bg); border: 1px solid var(--line-2); border-radius: 6px; padding: 4px 8px; }
+.btn { background: var(--panel); border: 1px solid var(--line-2); border-radius: 7px; padding: 5px 12px; cursor: pointer; }
+.btn:hover { border-color: var(--water); }
+.btn.primary { background: var(--water); border-color: var(--water); color: #08131c; font-weight: 600; }
+.btn.danger { border-color: var(--attack); color: var(--attack); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.empty { color: var(--muted); padding: 18px 4px; text-align: center; }
+
+/* scripted demos (demos.py): three one-click scenarios for presenting */
+.demo-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 900px) { .demo-cards { grid-template-columns: 1fr; } }
+.demo-card { text-align: left; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px;
+             padding: 10px 12px; cursor: pointer; display: grid; gap: 4px; }
+.demo-card:hover { border-color: var(--water); }
+.demo-card[aria-pressed=true] { border-color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink-2); }
+.demo-card .n { font-size: 12px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
+.demo-card .ti { font-weight: 600; font-size: 16px; }
+.demo-card .tag { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; }
+.demo-card .tag.FAULT { color: var(--fault); } .demo-card .tag.ATTACK { color: var(--attack); }
+.demo-card .story { font-size: 13.5px; color: var(--ink-2); }
+.demo-now { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--panel-2); font-size: 14.5px; }
+.demo-now[hidden] { display: none; }
+.demo-now.ok { background: var(--ok-soft); } .demo-now.bad { background: var(--attack-soft); }
+.demo-now b.k { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-top: 6px; }
+
+/* lab */
+.lab-panel { border-style: dashed; }
+.lab-panel .row label { font-size: 13px; color: var(--ink-2); display: inline-flex; gap: 6px; align-items: center; }
+.drill { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); font-size: 14px; }
+.drill.ok { background: var(--ok-soft); } .drill.bad { background: var(--attack-soft); }
+
+#toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--attack-soft); color: var(--ink);
+         border: 1px solid var(--attack); padding: 8px 14px; border-radius: 8px; display: none; z-index: 9; max-width: 90vw; }
+footer { color: var(--muted); font-size: 12.5px; text-align: center; padding: 6px 18px 24px; }
+footer a { color: var(--ink-2); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body><aside style="background:#eee;color:#172026;padding:12px 18px;border-bottom:2px solid #8fa2b0;font:14px Segoe UI,system-ui;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b>PROMISING SAMPLE</b><span>Design candidate for refinement. Current console unchanged. Example states from the Python detector.</span><label>Case <select id="preview-case" style="color:#172026;background:white"><option value="missing">Missing network inputs</option><option value="context">Suspected attack</option><option value="healthy">Healthy simulation</option></select></label><label>View <select id="preview-version" style="color:#172026;background:white"><option value="proposed">Proposed correction</option><option value="current">Current screen</option></select></label></aside>
+<header>
+  <div class="brand">Fault or Attack <span>· Control room</span></div>
+  <span class="chip" id="src" title="Where the readings come from">…</span>
+  <span class="chip num" id="clock">second –</span>
+  <span class="chip" id="conn"><span class="dot"></span><span>connecting</span></span>
+  <label>Operator <input type="text" id="who" placeholder="your name" maxlength="60" autocomplete="name"></label>
+  <label><input type="checkbox" id="sound"> Alarm sound</label>
+</header>
+
+<main>
+  <section class="banner" id="banner" aria-live="polite">
+    <div>
+      <h1 id="b-label">NORMAL</h1>
+      <div class="culprit" id="b-culprit">The detector sees nothing wrong</div>
+      <div class="conf" id="b-conf" hidden></div>
+      <div class="reason" id="b-reason">Every physics, network and site check is passing.</div>
+      <div class="row" id="b-buttons"></div>
+    </div>
+    <div class="act" id="b-act">
+      <b>What to do</b><p>Keep watching. Nothing to act on.</p>
+    </div>
+  </section>
+
+  <section class="panel" id="demo" hidden>
+    <h2>Demo scenarios <span class="grow muted small">One click: fresh healthy tank, 15 s of normal running, then the scenario</span></h2>
+    <div class="demo-cards" id="d-cards"></div>
+    <div class="demo-now" id="d-now" hidden>
+      <span id="d-msg" aria-live="polite"></span>
+      <button class="btn" type="button" id="d-end">End and reveal</button>
+      <div id="d-watch"></div>
+    </div>
+  </section>
+
+  <div class="grid-top">
+    <section class="panel">
+      <h2>Tank</h2>
+      <svg id="tank" viewBox="0 0 200 300" role="img" aria-label="Tank level"></svg>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--water)"></i>Sensor A</span>
+        <span><i class="sw" style="background:var(--ok)"></i>Sensor B</span>
+        <span id="lg-real" hidden><i class="sw" style="background:#fff"></i>Real level</span>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Level, up to the last 10 minutes <span class="grow muted small" id="trend-note"></span></h2>
+      <canvas id="trend" aria-label="Level trend chart"></canvas>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--water)"></i>Sensor A</span>
+        <span><i class="sw" style="background:var(--ok)"></i>Sensor B (hard-wired)</span>
+        <span id="lg-real2" hidden><i class="sw" style="background:#fff"></i>Real level (lab only)</span>
+        <span><i class="sw" style="background:#5f97c255;height:9px"></i><span id="lg-pump">Pump commanded on</span></span>
+        <span><i class="sw" style="background:var(--attack);height:9px"></i>Detector verdict</span>
+      </div>
+    </section>
+  </div>
+
+  <div class="grid-read">
+    <section class="panel"><h2>Process</h2><dl class="read" id="r-process"></dl></section>
+    <section class="panel"><h2>Control network</h2><canvas id="spark" aria-label="Packets per second"></canvas><dl class="read" id="r-net"></dl></section>
+    <section class="panel"><h2>Site (hard-wired)</h2><dl class="read" id="r-site"></dl></section>
+  </div>
+
+  <div class="grid-bottom">
+    <section class="panel">
+      <h2>Incidents <span class="muted" id="inc-count"></span>
+        <span class="grow"><span class="tabs" role="group" aria-label="Show">
+          <button type="button" data-f="open" aria-pressed="true">Open</button>
+          <button type="button" data-f="all" aria-pressed="false">All</button></span></span>
+      </h2>
+      <div id="incidents"><div class="empty">No incidents yet.</div></div>
+    </section>
+
+    <div style="display:grid;gap:14px">
+      <section class="panel lab-panel" id="lab" hidden>
+        <h2>Lab: drills and training</h2>
+        <p class="small muted" style="margin:0 0 6px">Starts a fault or attack on the simulated plant so operators can practise.
+          Tick <i>hidden</i> to run a blind drill: the scenario stays secret until you end it.</p>
+        <div class="row">
+          <select id="l-scn" aria-label="Scenario"></select>
+          <select id="l-mode" aria-label="How long it lasts"></select>
+        </div>
+        <div class="row">
+          <label>Starts in <input type="number" id="l-lead" value="30" min="1" max="600" style="width:72px"> s</label>
+          <label><input type="checkbox" id="l-hidden"> hidden</label>
+          <button class="btn primary" id="l-start" type="button">Start drill</button>
+          <button class="btn" id="l-end" type="button" disabled>End and reveal</button>
+        </div>
+        <div id="l-drill"></div>
+        <hr style="border:0;border-top:1px solid var(--line);margin:12px 0">
+        <div class="row">
+          <label>Speed <select id="l-speed">
+            <option value="0.5">0.5×</option><option value="1">1× (real time)</option><option value="2">2×</option>
+            <option value="5">5×</option><option value="10">10×</option><option value="20">20×</option></select></label>
+          <button class="btn" id="l-pause" type="button">Pause</button>
+          <button class="btn" id="l-reset" type="button">Reset plant</button>
+        </div>
+        <div class="row"><label><input type="checkbox" id="l-real"> Show the real level (plant truth the control room cannot see)</label></div>
+      </section>
+
+      <section class="panel">
+        <h2>Shift record</h2>
+        <p class="small" style="margin:0 0 8px">Every acknowledgement, note and closure is written to the audit log on the server, with the time and the operator's name.</p>
+        <a class="btn" href="/api/export.csv" download>Download incidents (CSV)</a>
+        <p class="small muted" id="src-detail" style="margin:10px 0 0"></p>
+      </section>
+    </div>
+  </div>
+</main>
+<footer>Fault or Attack · student project for Hibiscus LEAP 2026 · not a certified safety system. Report cyber incidents in Brunei to BruCERT (245 8001, cert@brucert.org.bn).</footer>
+<div id="toast" role="alert"></div>
+
+<script>const PREVIEW_STATES={"healthy": {"source": {"kind": "simulated", "name": "Example: healthy", "backup_sensor": true, "lab": false}, "tick": 120, "plant_tick": 119, "speed": 1.0, "paused": false, "finished": false, "uptime": 0, "plant": {"tick": 119, "sensor": 51.74820659971957, "sensor_b": 52.22399156284011, "pump_cmd": true, "pump_feedback": true, "outflow": 2.0, "packets": 11, "unknown_writes": 0, "new_devices": 0, "probe": false, "power_ok": true, "valve_cmd": null, "valve_pos": null, "switch_high": false, "switch_low": false, "tamper": false, "door": false, "work_order": false, "bypass": false, "gas_alarm": false, "bund": 0.0, "interface": 1.9805845349479567, "wall": 80.03, "it_alert": false, "seal_cmd": null, "seal_open": null, "real": 54.0}, "assessment": {"coverage": {"status": "available", "groups": [{"name": "Level", "status": "available", "missing": [], "optional": false}, {"name": "Independent witness", "status": "available", "missing": [], "optional": false}, {"name": "Pump control", "status": "available", "missing": [], "optional": false}, {"name": "Water balance", "status": "available", "missing": [], "optional": false}, {"name": "Network", "status": "available", "missing": [], "optional": false}, {"name": "Site access", "status": "available", "missing": [], "optional": false}, {"name": "Rig seal", "status": "limited", "missing": ["seal_cmd", "seal_open"], "optional": true}], "note": "Availability describes recorded inputs, not proof that a sensor is accurate or secure."}, "basis": "no_verdict", "alternatives": [], "next_checks": [], "confidence_note": "High/Medium/Low describes agreement between rule families; it is not a measured probability.", "summary": "No rule fired on the available inputs. This does not prove the plant is safe or attack-free."}, "headline": null, "verdict_now": null, "trend": [{"t": 1, "plant_t": 0, "a": 49.780618546467444, "b": 50.20846024216234, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 48.0}, {"t": 2, "plant_t": 1, "a": 48.158264771385966, "b": 47.853041415443656, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 46.0}, {"t": 3, "plant_t": 2, "a": 45.99729741328121, "b": 45.96973099989929, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 44.0}, {"t": 4, "plant_t": 3, "a": 44.09102850568557, "b": 44.17330673273322, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 42.0}, {"t": 5, "plant_t": 4, "a": 41.75642483514192, "b": 41.71711756899059, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 40.0}, {"t": 6, "plant_t": 5, "a": 40.2016045064542, "b": 39.959805684845314, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 38.0}, {"t": 7, "plant_t": 6, "a": 38.15754985460117, "b": 37.701445437137075, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 40.0}, {"t": 8, "plant_t": 7, "a": 39.96745048258246, "b": 40.13314218555405, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 42.0}, {"t": 9, "plant_t": 8, "a": 41.83751185993386, "b": 42.26741694450394, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 44.0}, {"t": 10, "plant_t": 9, "a": 44.24114736275914, "b": 43.718644878012384, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 46.0}, {"t": 11, "plant_t": 10, "a": 45.71559476580747, "b": 46.025174732887486, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 48.0}, {"t": 12, "plant_t": 11, "a": 48.26385310789589, "b": 47.929086152841705, "pump": true, "fb": true, "valve": null, "pk": 8, "v": null, "real": 50.0}, {"t": 13, "plant_t": 12, "a": 49.830359609522624, "b": 49.95366991659389, "pump": false, "fb": false, "valve": null, "pk": 10, "v": null, "real": 48.0}, {"t": 14, "plant_t": 13, "a": 47.71786080480254, "b": 47.83345133202144, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 46.0}, {"t": 15, "plant_t": 14, "a": 45.963205249459016, "b": 45.99796003809778, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 48.0}, {"t": 16, "plant_t": 15, "a": 47.840359724431764, "b": 47.839028979201814, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 50.0}, {"t": 17, "plant_t": 16, "a": 49.831814037685696, "b": 49.976307494725724, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 52.0}, {"t": 18, "plant_t": 17, "a": 51.87445074504035, "b": 51.7134755994456, "pump": false, "fb": false, "valve": null, "pk": 10, "v": null, "real": 50.0}, {"t": 19, "plant_t": 18, "a": 50.2031649226835, "b": 50.034490730877415, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 48.0}, {"t": 20, "plant_t": 19, "a": 48.08603111604205, "b": 47.81219825781942, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 50.0}, {"t": 21, "plant_t": 20, "a": 50.29621690658139, "b": 50.21665877655293, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 48.0}, {"t": 22, "plant_t": 21, "a": 47.77326119614875, "b": 47.90034433148135, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 46.0}, {"t": 23, "plant_t": 22, "a": 46.1336542258009, "b": 46.12747864306811, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 48.0}, {"t": 24, "plant_t": 23, "a": 48.262664294312245, "b": 47.95406414220942, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 50.0}, {"t": 25, "plant_t": 24, "a": 50.19885771917457, "b": 50.10301964305842, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 52.0}, {"t": 26, "plant_t": 25, "a": 51.8828937707427, "b": 52.053421027869085, "pump": true, "fb": true, "valve": null, "pk": 8, "v": null, "real": 54.0}, {"t": 27, "plant_t": 26, "a": 54.230396425650426, "b": 54.2086274762083, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 56.0}, {"t": 28, "plant_t": 27, "a": 56.004115678462625, "b": 56.05434674090439, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 58.0}, {"t": 29, "plant_t": 28, "a": 57.72169724516423, "b": 57.84662573119927, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 60.0}, {"t": 30, "plant_t": 29, "a": 60.179460656559364, "b": 59.94960650760725, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 58.0}, {"t": 31, "plant_t": 30, "a": 57.804858909922196, "b": 58.03033372580766, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 56.0}, {"t": 32, "plant_t": 31, "a": 56.122915287156545, "b": 56.10578232821857, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 54.0}, {"t": 33, "plant_t": 32, "a": 53.925949003154784, "b": 53.96450416888054, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 52.0}, {"t": 34, "plant_t": 33, "a": 52.00621944473446, "b": 52.16822912078456, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 50.0}, {"t": 35, "plant_t": 34, "a": 50.01376296327688, "b": 49.93715296968753, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 48.0}, {"t": 36, "plant_t": 35, "a": 47.99505238590453, "b": 47.71898125200732, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 46.0}, {"t": 37, "plant_t": 36, "a": 45.72736500875272, "b": 46.1233018877011, "pump": false, "fb": false, "valve": null, "pk": 10, "v": null, "real": 44.0}, {"t": 38, "plant_t": 37, "a": 44.291221625829515, "b": 44.057219233671745, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 42.0}, {"t": 39, "plant_t": 38, "a": 41.93750516816844, "b": 41.8035548744551, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 40.0}, {"t": 40, "plant_t": 39, "a": 40.00272485229265, "b": 40.29062769975568, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 38.0}, {"t": 41, "plant_t": 40, "a": 38.163731962014595, "b": 38.025188547185984, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 40.0}, {"t": 42, "plant_t": 41, "a": 40.217628306344515, "b": 39.840760115829994, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 42.0}, {"t": 43, "plant_t": 42, "a": 42.00975379777313, "b": 42.27297123282151, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 44.0}, {"t": 44, "plant_t": 43, "a": 44.048204045401754, "b": 43.97700619986743, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 46.0}, {"t": 45, "plant_t": 44, "a": 45.8631312080383, "b": 46.030361307253195, "pump": false, "fb": false, "valve": null, "pk": 10, "v": null, "real": 44.0}, {"t": 46, "plant_t": 45, "a": 44.275869651293725, "b": 43.705025360087824, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 42.0}, {"t": 47, "plant_t": 46, "a": 42.1718293828225, "b": 42.19392779040856, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 44.0}, {"t": 48, "plant_t": 47, "a": 44.23338035257589, "b": 44.14597465118021, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 46.0}, {"t": 49, "plant_t": 48, "a": 46.18719290542196, "b": 46.01291593501227, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 48.0}, {"t": 50, "plant_t": 49, "a": 48.03856004457464, "b": 47.9573997335205, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 50.0}, {"t": 51, "plant_t": 50, "a": 49.73545566501997, "b": 50.22378777961351, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 52.0}, {"t": 52, "plant_t": 51, "a": 52.04381764762385, "b": 51.8217216994043, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 54.0}, {"t": 53, "plant_t": 52, "a": 54.00468668853621, "b": 53.992809475415534, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 56.0}, {"t": 54, "plant_t": 53, "a": 55.91596474757693, "b": 55.90953752026085, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 58.0}, {"t": 55, "plant_t": 54, "a": 58.02501440705373, "b": 58.07602080128953, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 60.0}, {"t": 56, "plant_t": 55, "a": 60.06943496923154, "b": 59.976851570421736, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 58.0}, {"t": 57, "plant_t": 56, "a": 57.718784841552704, "b": 57.839762869868615, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 56.0}, {"t": 58, "plant_t": 57, "a": 55.808362967195464, "b": 56.05271273429938, "pump": false, "fb": false, "valve": null, "pk": 10, "v": null, "real": 54.0}, {"t": 59, "plant_t": 58, "a": 54.21867788906346, "b": 54.18113593689792, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 52.0}, {"t": 60, "plant_t": 59, "a": 52.18036747084095, "b": 52.19197135559607, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 50.0}, {"t": 61, "plant_t": 60, "a": 49.85532171800907, "b": 50.20719219332114, "pump": false, "fb": false, "valve": null, "pk": 10, "v": null, "real": 48.0}, {"t": 62, "plant_t": 61, "a": 48.106049769905596, "b": 47.75212213732471, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 46.0}, {"t": 63, "plant_t": 62, "a": 45.71223239338586, "b": 45.71095400027141, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 44.0}, {"t": 64, "plant_t": 63, "a": 44.15560644113027, "b": 43.85198991137101, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 42.0}, {"t": 65, "plant_t": 64, "a": 41.76798391300606, "b": 42.077171987120934, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 40.0}, {"t": 66, "plant_t": 65, "a": 39.90898081572573, "b": 39.744036324386336, "pump": true, "fb": true, "valve": null, "pk": 8, "v": null, "real": 42.0}, {"t": 67, "plant_t": 66, "a": 41.79813877271022, "b": 42.01879169732271, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 44.0}, {"t": 68, "plant_t": 67, "a": 43.80328678624094, "b": 43.866148480598696, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 46.0}, {"t": 69, "plant_t": 68, "a": 46.129390135419534, "b": 45.97525715713577, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 48.0}, {"t": 70, "plant_t": 69, "a": 47.89567359952877, "b": 47.98673514819855, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 50.0}, {"t": 71, "plant_t": 70, "a": 49.716689646850504, "b": 49.93444316312819, "pump": true, "fb": true, "valve": null, "pk": 8, "v": null, "real": 52.0}, {"t": 72, "plant_t": 71, "a": 51.95509646835841, "b": 51.81536884368376, "pump": true, "fb": true, "valve": null, "pk": 8, "v": null, "real": 54.0}, {"t": 73, "plant_t": 72, "a": 53.76783863684841, "b": 54.24247272159477, "pump": true, "fb": true, "valve": null, "pk": 8, "v": null, "real": 56.0}, {"t": 74, "plant_t": 73, "a": 56.008687570472915, "b": 55.828072577446775, "pump": true, "fb": true, "valve": null, "pk": 8, "v": null, "real": 58.0}, {"t": 75, "plant_t": 74, "a": 58.066043526456816, "b": 58.19287814346314, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 60.0}, {"t": 76, "plant_t": 75, "a": 59.71518156804864, "b": 59.71340941543975, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 62.0}, {"t": 77, "plant_t": 76, "a": 61.79060410767512, "b": 62.13402834709259, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 60.0}, {"t": 78, "plant_t": 77, "a": 59.79889997949135, "b": 60.125526800624726, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 58.0}, {"t": 79, "plant_t": 78, "a": 58.10970526154309, "b": 58.029621082524265, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 56.0}, {"t": 80, "plant_t": 79, "a": 55.83519599363912, "b": 56.28819285551624, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 54.0}, {"t": 81, "plant_t": 80, "a": 54.1815590198828, "b": 54.012832215428745, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 52.0}, {"t": 82, "plant_t": 81, "a": 51.836826333825506, "b": 52.092012716537056, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 50.0}, {"t": 83, "plant_t": 82, "a": 49.9398840319955, "b": 50.04845280375336, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 48.0}, {"t": 84, "plant_t": 83, "a": 47.895729072075035, "b": 48.08155030323077, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 46.0}, {"t": 85, "plant_t": 84, "a": 45.73828901656353, "b": 45.88218151661344, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 44.0}, {"t": 86, "plant_t": 85, "a": 44.28379629328588, "b": 44.22837485373645, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 42.0}, {"t": 87, "plant_t": 86, "a": 41.886922639734856, "b": 42.21819931134884, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 40.0}, {"t": 88, "plant_t": 87, "a": 39.88934520427, "b": 40.26670008713929, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 42.0}, {"t": 89, "plant_t": 88, "a": 42.14946865936507, "b": 41.95286674582382, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 44.0}, {"t": 90, "plant_t": 89, "a": 43.85461460982265, "b": 43.70828790593295, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 46.0}, {"t": 91, "plant_t": 90, "a": 46.23046684765308, "b": 45.72598602708692, "pump": true, "fb": true, "valve": null, "pk": 8, "v": null, "real": 48.0}, {"t": 92, "plant_t": 91, "a": 48.19492093535136, "b": 48.28059314409217, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 50.0}, {"t": 93, "plant_t": 92, "a": 50.0454771713694, "b": 49.80621908632892, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 48.0}, {"t": 94, "plant_t": 93, "a": 48.22401382810439, "b": 48.287610331139206, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 46.0}, {"t": 95, "plant_t": 94, "a": 46.12579543504486, "b": 46.008705797293544, "pump": true, "fb": true, "valve": null, "pk": 8, "v": null, "real": 48.0}, {"t": 96, "plant_t": 95, "a": 47.93019921043851, "b": 47.91157644056992, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 50.0}, {"t": 97, "plant_t": 96, "a": 49.826911324376624, "b": 50.10794607854792, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 52.0}, {"t": 98, "plant_t": 97, "a": 51.96326070280918, "b": 51.819961817140104, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 54.0}, {"t": 99, "plant_t": 98, "a": 53.76618152398463, "b": 54.103101507246926, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 56.0}, {"t": 100, "plant_t": 99, "a": 55.881206954241684, "b": 56.003443303733874, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 58.0}, {"t": 101, "plant_t": 100, "a": 57.898807103410626, "b": 58.22657261493916, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 60.0}, {"t": 102, "plant_t": 101, "a": 60.24344303234009, "b": 59.7144918607435, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 58.0}, {"t": 103, "plant_t": 102, "a": 57.82418423747863, "b": 57.90031685367194, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 56.0}, {"t": 104, "plant_t": 103, "a": 56.29593862140654, "b": 56.17332901608735, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 54.0}, {"t": 105, "plant_t": 104, "a": 53.90720253937622, "b": 53.831563028494145, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 52.0}, {"t": 106, "plant_t": 105, "a": 52.10845455249604, "b": 52.20640215275416, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 50.0}, {"t": 107, "plant_t": 106, "a": 50.26313035377408, "b": 49.91012775951239, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 48.0}, {"t": 108, "plant_t": 107, "a": 48.233290152073714, "b": 48.11612033988603, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 46.0}, {"t": 109, "plant_t": 108, "a": 45.994589824096884, "b": 46.29519552842486, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 44.0}, {"t": 110, "plant_t": 109, "a": 43.844711211366985, "b": 44.139206062189125, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 42.0}, {"t": 111, "plant_t": 110, "a": 41.75477144858846, "b": 41.805779795415205, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 40.0}, {"t": 112, "plant_t": 111, "a": 40.25059234031666, "b": 39.83178058720667, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 38.0}, {"t": 113, "plant_t": 112, "a": 38.15950573969378, "b": 38.064161328143264, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 40.0}, {"t": 114, "plant_t": 113, "a": 40.20875170731818, "b": 39.924937189538056, "pump": true, "fb": true, "valve": null, "pk": 8, "v": null, "real": 42.0}, {"t": 115, "plant_t": 114, "a": 41.908279890705074, "b": 41.87883792215056, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 44.0}, {"t": 116, "plant_t": 115, "a": 44.2245970036435, "b": 44.06653462682639, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 46.0}, {"t": 117, "plant_t": 116, "a": 46.27676594356024, "b": 46.236540532087105, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 48.0}, {"t": 118, "plant_t": 117, "a": 47.78542541543764, "b": 48.034920113441906, "pump": true, "fb": true, "valve": null, "pk": 8, "v": null, "real": 50.0}, {"t": 119, "plant_t": 118, "a": 49.76681918753029, "b": 49.72773686787966, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 52.0}, {"t": 120, "plant_t": 119, "a": 51.74820659971957, "b": 52.22399156284011, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 54.0}], "counts": {"open": 0, "new": 0, "total": 0}, "alarms": 0, "log_version": 0, "drill": null, "drill_result": null, "demo": null, "config": {"high_alarm": 85.0, "low_alarm": 15.0, "control": "onoff", "normal_packets": 10}, "preview_incidents": []}, "context": {"source": {"kind": "simulated", "name": "Example: context", "backup_sensor": true, "lab": false}, "tick": 120, "plant_tick": 119, "speed": 1.0, "paused": false, "finished": false, "uptime": 0, "plant": {"tick": 119, "sensor": 0.0, "sensor_b": 48.223991562840105, "pump_cmd": true, "pump_feedback": true, "outflow": 2.0, "packets": 11, "unknown_writes": 0, "new_devices": 0, "probe": false, "power_ok": true, "valve_cmd": null, "valve_pos": null, "switch_high": false, "switch_low": false, "tamper": false, "door": false, "work_order": false, "bypass": false, "gas_alarm": false, "bund": 0.0, "interface": 1.9805845349479567, "wall": 80.03, "it_alert": false, "seal_cmd": null, "seal_open": null, "real": 50.0}, "assessment": {"coverage": {"status": "available", "groups": [{"name": "Level", "status": "available", "missing": [], "optional": false}, {"name": "Independent witness", "status": "available", "missing": [], "optional": false}, {"name": "Pump control", "status": "available", "missing": [], "optional": false}, {"name": "Water balance", "status": "available", "missing": [], "optional": false}, {"name": "Network", "status": "available", "missing": [], "optional": false}, {"name": "Site access", "status": "available", "missing": [], "optional": false}, {"name": "Rig seal", "status": "limited", "missing": ["seal_cmd", "seal_open"], "optional": true}], "note": "Availability describes recorded inputs, not proof that a sensor is accurate or secure."}, "basis": "contextual_suspicion", "alternatives": ["A legitimate device or visit followed by an unrelated equipment failure."], "next_checks": ["Confirm device ownership or site access against the work order.", "Compare command logs and a field inspection before assigning intent."], "confidence_note": "High/Medium/Low describes agreement between rule families; it is not a measured probability.", "summary": "Suspected cause based on timing and context. It looks like 'sensor stuck', but it began 59 s after a never-seen-before device joined the control network. Treat it as a suspected attack while investigating. Timing alone does not prove interference; verify the device and the equipment."}, "headline": {"id": 1, "label": "ATTACK", "culprit": "Disguised attack", "reason": "It looks like 'sensor stuck', but it began 59 s after a never-seen-before device joined the control network. Treat it as a suspected attack while investigating. Timing alone does not prove interference; verify the device and the equipment.", "action": "Put the pump in manual or a safe state, cut the control network off from outside connections (the attacker may be far away, coming in over the network), keep the logs, and call the cybersecurity incident team. In Brunei, report it to Cyber Security Brunei through BruCERT (hotline 245 8001, cert@brucert.org.bn); owners of critical information infrastructure must also notify the Commissioner of Cybersecurity.", "mitre": "T0856 Spoof Reporting Message (fault-like symptom + new network device)", "playbook": "Sections 1, 2 and 4: safe state, isolate or shut down, report to BruCERT", "status": "new", "confidence": "High", "evidence": ["Physics: Sensor stuck", "Network: a never-seen-before device joined the control network at second 60"], "conflicts": []}, "verdict_now": {"label": "ATTACK", "culprit": "Disguised attack", "confidence": "High"}, "trend": [{"t": 1, "plant_t": 0, "a": 49.780618546467444, "b": 50.20846024216234, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 48.0}, {"t": 2, "plant_t": 1, "a": 48.158264771385966, "b": 47.853041415443656, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 46.0}, {"t": 3, "plant_t": 2, "a": 45.99729741328121, "b": 45.96973099989929, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 44.0}, {"t": 4, "plant_t": 3, "a": 44.09102850568557, "b": 44.17330673273322, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 42.0}, {"t": 5, "plant_t": 4, "a": 41.75642483514192, "b": 41.71711756899059, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 40.0}, {"t": 6, "plant_t": 5, "a": 40.2016045064542, "b": 39.959805684845314, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 38.0}, {"t": 7, "plant_t": 6, "a": 38.15754985460117, "b": 37.701445437137075, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 40.0}, {"t": 8, "plant_t": 7, "a": 39.96745048258246, "b": 40.13314218555405, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 42.0}, {"t": 9, "plant_t": 8, "a": 41.83751185993386, "b": 42.26741694450394, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 44.0}, {"t": 10, "plant_t": 9, "a": 44.24114736275914, "b": 43.718644878012384, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 46.0}, {"t": 11, "plant_t": 10, "a": 45.71559476580747, "b": 46.025174732887486, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 48.0}, {"t": 12, "plant_t": 11, "a": 48.26385310789589, "b": 47.929086152841705, "pump": true, "fb": true, "valve": null, "pk": 8, "v": null, "real": 50.0}, {"t": 13, "plant_t": 12, "a": 49.830359609522624, "b": 49.95366991659389, "pump": false, "fb": false, "valve": null, "pk": 10, "v": null, "real": 48.0}, {"t": 14, "plant_t": 13, "a": 47.71786080480254, "b": 47.83345133202144, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 46.0}, {"t": 15, "plant_t": 14, "a": 45.963205249459016, "b": 45.99796003809778, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 48.0}, {"t": 16, "plant_t": 15, "a": 47.840359724431764, "b": 47.839028979201814, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 50.0}, {"t": 17, "plant_t": 16, "a": 49.831814037685696, "b": 49.976307494725724, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 52.0}, {"t": 18, "plant_t": 17, "a": 51.87445074504035, "b": 51.7134755994456, "pump": false, "fb": false, "valve": null, "pk": 10, "v": null, "real": 50.0}, {"t": 19, "plant_t": 18, "a": 50.2031649226835, "b": 50.034490730877415, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 48.0}, {"t": 20, "plant_t": 19, "a": 48.08603111604205, "b": 47.81219825781942, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 50.0}, {"t": 21, "plant_t": 20, "a": 50.29621690658139, "b": 50.21665877655293, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 48.0}, {"t": 22, "plant_t": 21, "a": 47.77326119614875, "b": 47.90034433148135, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 46.0}, {"t": 23, "plant_t": 22, "a": 46.1336542258009, "b": 46.12747864306811, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 48.0}, {"t": 24, "plant_t": 23, "a": 48.262664294312245, "b": 47.95406414220942, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 50.0}, {"t": 25, "plant_t": 24, "a": 50.19885771917457, "b": 50.10301964305842, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 52.0}, {"t": 26, "plant_t": 25, "a": 51.8828937707427, "b": 52.053421027869085, "pump": true, "fb": true, "valve": null, "pk": 8, "v": null, "real": 54.0}, {"t": 27, "plant_t": 26, "a": 54.230396425650426, "b": 54.2086274762083, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 56.0}, {"t": 28, "plant_t": 27, "a": 56.004115678462625, "b": 56.05434674090439, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 58.0}, {"t": 29, "plant_t": 28, "a": 57.72169724516423, "b": 57.84662573119927, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 60.0}, {"t": 30, "plant_t": 29, "a": 60.179460656559364, "b": 59.94960650760725, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 58.0}, {"t": 31, "plant_t": 30, "a": 57.804858909922196, "b": 58.03033372580766, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 56.0}, {"t": 32, "plant_t": 31, "a": 56.122915287156545, "b": 56.10578232821857, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 54.0}, {"t": 33, "plant_t": 32, "a": 53.925949003154784, "b": 53.96450416888054, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 52.0}, {"t": 34, "plant_t": 33, "a": 52.00621944473446, "b": 52.16822912078456, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 50.0}, {"t": 35, "plant_t": 34, "a": 50.01376296327688, "b": 49.93715296968753, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 48.0}, {"t": 36, "plant_t": 35, "a": 47.99505238590453, "b": 47.71898125200732, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 46.0}, {"t": 37, "plant_t": 36, "a": 45.72736500875272, "b": 46.1233018877011, "pump": false, "fb": false, "valve": null, "pk": 10, "v": null, "real": 44.0}, {"t": 38, "plant_t": 37, "a": 44.291221625829515, "b": 44.057219233671745, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 42.0}, {"t": 39, "plant_t": 38, "a": 41.93750516816844, "b": 41.8035548744551, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 40.0}, {"t": 40, "plant_t": 39, "a": 40.00272485229265, "b": 40.29062769975568, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 38.0}, {"t": 41, "plant_t": 40, "a": 38.163731962014595, "b": 38.025188547185984, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 40.0}, {"t": 42, "plant_t": 41, "a": 40.217628306344515, "b": 39.840760115829994, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 42.0}, {"t": 43, "plant_t": 42, "a": 42.00975379777313, "b": 42.27297123282151, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 44.0}, {"t": 44, "plant_t": 43, "a": 44.048204045401754, "b": 43.97700619986743, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 46.0}, {"t": 45, "plant_t": 44, "a": 45.8631312080383, "b": 46.030361307253195, "pump": false, "fb": false, "valve": null, "pk": 10, "v": null, "real": 44.0}, {"t": 46, "plant_t": 45, "a": 44.275869651293725, "b": 43.705025360087824, "pump": false, "fb": false, "valve": null, "pk": 12, "v": null, "real": 42.0}, {"t": 47, "plant_t": 46, "a": 42.1718293828225, "b": 42.19392779040856, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 44.0}, {"t": 48, "plant_t": 47, "a": 44.23338035257589, "b": 44.14597465118021, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 46.0}, {"t": 49, "plant_t": 48, "a": 46.18719290542196, "b": 46.01291593501227, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 48.0}, {"t": 50, "plant_t": 49, "a": 48.03856004457464, "b": 47.9573997335205, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 50.0}, {"t": 51, "plant_t": 50, "a": 49.73545566501997, "b": 50.22378777961351, "pump": true, "fb": true, "valve": null, "pk": 12, "v": null, "real": 52.0}, {"t": 52, "plant_t": 51, "a": 52.04381764762385, "b": 51.8217216994043, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 54.0}, {"t": 53, "plant_t": 52, "a": 54.00468668853621, "b": 53.992809475415534, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 56.0}, {"t": 54, "plant_t": 53, "a": 55.91596474757693, "b": 55.90953752026085, "pump": true, "fb": true, "valve": null, "pk": 11, "v": null, "real": 58.0}, {"t": 55, "plant_t": 54, "a": 58.02501440705373, "b": 58.07602080128953, "pump": true, "fb": true, "valve": null, "pk": 10, "v": null, "real": 60.0}, {"t": 56, "plant_t": 55, "a": 60.06943496923154, "b": 59.976851570421736, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 58.0}, {"t": 57, "plant_t": 56, "a": 57.718784841552704, "b": 57.839762869868615, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 56.0}, {"t": 58, "plant_t": 57, "a": 55.808362967195464, "b": 56.05271273429938, "pump": false, "fb": false, "valve": null, "pk": 10, "v": null, "real": 54.0}, {"t": 59, "plant_t": 58, "a": 54.21867788906346, "b": 54.18113593689792, "pump": false, "fb": false, "valve": null, "pk": 8, "v": null, "real": 52.0}, {"t": 60, "plant_t": 59, "a": 52.18036747084095, "b": 52.19197135559607, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 50.0}, {"t": 61, "plant_t": 60, "a": 49.055321718009075, "b": 50.20719219332114, "pump": false, "fb": false, "valve": null, "pk": 10, "v": null, "real": 48.0}, {"t": 62, "plant_t": 61, "a": 46.506049769905594, "b": 47.75212213732471, "pump": false, "fb": false, "valve": null, "pk": 9, "v": null, "real": 46.0}, {"t": 63, "plant_t": 62, "a": 43.31223239338586, "b": 45.71095400027141, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 44.0}, {"t": 64, "plant_t": 63, "a": 40.955606441130264, "b": 43.85198991137101, "pump": false, "fb": false, "valve": null, "pk": 11, "v": null, "real": 42.0}, {"t": 65, "plant_t": 64, "a": 37.76798391300606, "b": 42.077171987120934, "pump": true, "fb": true, "valve": null, "pk": 9, "v": null, "real": 44.0}, {"t": 66, "plant_t": 65, "a": 39.10898081572573, "b": 43.744036324386336, "pump": true, "fb": true, "valve": null, "pk": 8, "v": null, "real": 46.0}, {"t": 67, "plant_t": 66, "a": 40.198138772710216, "b": 46.01879169732271, "pump": true, "fb": true, "valve": null, "pk": 10, "v": "ATTACK", "real": 48.0}, {"t": 68, "plant_t": 67, "a": 41.40328678624094, "b": 47.866148480598696, "pump": true, "fb": true, "valve": null, "pk": 11, "v": "ATTACK", "real": 50.0}, {"t": 69, "plant_t": 68, "a": 42.92939013541954, "b": 49.97525715713577, "pump": true, "fb": true, "valve": null, "pk": 11, "v": "ATTACK", "real": 52.0}, {"t": 70, "plant_t": 69, "a": 43.89567359952877, "b": 51.98673514819855, "pump": true, "fb": true, "valve": null, "pk": 12, "v": "ATTACK", "real": 54.0}, {"t": 71, "plant_t": 70, "a": 44.91668964685051, "b": 53.93444316312819, "pump": true, "fb": true, "valve": null, "pk": 8, "v": "ATTACK", "real": 56.0}, {"t": 72, "plant_t": 71, "a": 46.35509646835841, "b": 55.81536884368376, "pump": true, "fb": true, "valve": null, "pk": 8, "v": "ATTACK", "real": 58.0}, {"t": 73, "plant_t": 72, "a": 47.36783863684841, "b": 58.24247272159477, "pump": true, "fb": true, "valve": null, "pk": 8, "v": "ATTACK", "real": 60.0}, {"t": 74, "plant_t": 73, "a": 48.80868757047291, "b": 59.828072577446775, "pump": true, "fb": true, "valve": null, "pk": 8, "v": "ATTACK", "real": 62.0}, {"t": 75, "plant_t": 74, "a": 50.06604352645682, "b": 62.19287814346315, "pump": false, "fb": false, "valve": null, "pk": 10, "v": "ATTACK", "real": 60.0}, {"t": 76, "plant_t": 75, "a": 46.915181568048645, "b": 59.713409415439756, "pump": false, "fb": false, "valve": null, "pk": 9, "v": "ATTACK", "real": 58.0}, {"t": 77, "plant_t": 76, "a": 44.19060410767512, "b": 58.13402834709259, "pump": false, "fb": false, "valve": null, "pk": 11, "v": "ATTACK", "real": 56.0}, {"t": 78, "plant_t": 77, "a": 41.39889997949135, "b": 56.125526800624726, "pump": false, "fb": false, "valve": null, "pk": 8, "v": "ATTACK", "real": 54.0}, {"t": 79, "plant_t": 78, "a": 38.90970526154309, "b": 54.029621082524265, "pump": false, "fb": false, "valve": null, "pk": 12, "v": "ATTACK", "real": 52.0}, {"t": 80, "plant_t": 79, "a": 35.83519599363912, "b": 52.28819285551624, "pump": false, "fb": false, "valve": null, "pk": 9, "v": "ATTACK", "real": 50.0}, {"t": 81, "plant_t": 80, "a": 33.38155901988279, "b": 50.012832215428745, "pump": false, "fb": false, "valve": null, "pk": 9, "v": "ATTACK", "real": 48.0}, {"t": 82, "plant_t": 81, "a": 30.2368263338255, "b": 48.092012716537056, "pump": false, "fb": false, "valve": null, "pk": 8, "v": "ATTACK", "real": 46.0}, {"t": 83, "plant_t": 82, "a": 27.53988403199549, "b": 46.04845280375336, "pump": false, "fb": false, "valve": null, "pk": 8, "v": "ATTACK", "real": 44.0}, {"t": 84, "plant_t": 83, "a": 24.69572907207503, "b": 44.08155030323077, "pump": false, "fb": false, "valve": null, "pk": 8, "v": "ATTACK", "real": 42.0}, {"t": 85, "plant_t": 84, "a": 21.73828901656352, "b": 41.88218151661344, "pump": false, "fb": false, "valve": null, "pk": 11, "v": "ATTACK", "real": 40.0}, {"t": 86, "plant_t": 85, "a": 19.483796293285874, "b": 40.22837485373645, "pump": false, "fb": false, "valve": null, "pk": 12, "v": "ATTACK", "real": 38.0}, {"t": 87, "plant_t": 86, "a": 16.286922639734847, "b": 38.21819931134884, "pump": true, "fb": true, "valve": null, "pk": 8, "v": "ATTACK", "real": 40.0}, {"t": 88, "plant_t": 87, "a": 17.48934520426999, "b": 40.26670008713929, "pump": true, "fb": true, "valve": null, "pk": 12, "v": "ATTACK", "real": 42.0}, {"t": 89, "plant_t": 88, "a": 18.94946865936506, "b": 41.95286674582382, "pump": true, "fb": true, "valve": null, "pk": 10, "v": "ATTACK", "real": 44.0}, {"t": 90, "plant_t": 89, "a": 19.854614609822637, "b": 43.70828790593295, "pump": true, "fb": true, "valve": null, "pk": 10, "v": "ATTACK", "real": 46.0}, {"t": 91, "plant_t": 90, "a": 21.430466847653065, "b": 45.72598602708692, "pump": true, "fb": true, "valve": null, "pk": 8, "v": "ATTACK", "real": 48.0}, {"t": 92, "plant_t": 91, "a": 22.59492093535135, "b": 48.28059314409217, "pump": true, "fb": true, "valve": null, "pk": 9, "v": "ATTACK", "real": 50.0}, {"t": 93, "plant_t": 92, "a": 23.645477171369386, "b": 49.80621908632892, "pump": true, "fb": true, "valve": null, "pk": 12, "v": "ATTACK", "real": 52.0}, {"t": 94, "plant_t": 93, "a": 25.024013828104376, "b": 52.287610331139206, "pump": true, "fb": true, "valve": null, "pk": 8, "v": "ATTACK", "real": 54.0}, {"t": 95, "plant_t": 94, "a": 26.125795435044843, "b": 54.008705797293544, "pump": true, "fb": true, "valve": null, "pk": 8, "v": "ATTACK", "real": 56.0}, {"t": 96, "plant_t": 95, "a": 27.130199210438494, "b": 55.91157644056992, "pump": true, "fb": true, "valve": null, "pk": 10, "v": "ATTACK", "real": 58.0}, {"t": 97, "plant_t": 96, "a": 28.22691132437661, "b": 58.10794607854792, "pump": true, "fb": true, "valve": null, "pk": 12, "v": "ATTACK", "real": 60.0}, {"t": 98, "plant_t": 97, "a": 29.563260702809163, "b": 59.819961817140104, "pump": true, "fb": true, "valve": null, "pk": 12, "v": "ATTACK", "real": 62.0}, {"t": 99, "plant_t": 98, "a": 30.566181523984604, "b": 62.10310150724692, "pump": false, "fb": false, "valve": null, "pk": 11, "v": "ATTACK", "real": 60.0}, {"t": 100, "plant_t": 99, "a": 27.881206954241662, "b": 60.00344330373387, "pump": false, "fb": false, "valve": null, "pk": 9, "v": "ATTACK", "real": 58.0}, {"t": 101, "plant_t": 100, "a": 25.098807103410607, "b": 58.22657261493915, "pump": false, "fb": false, "valve": null, "pk": 12, "v": "ATTACK", "real": 56.0}, {"t": 102, "plant_t": 101, "a": 22.643443032340073, "b": 55.71449186074349, "pump": false, "fb": false, "valve": null, "pk": 12, "v": "ATTACK", "real": 54.0}, {"t": 103, "plant_t": 102, "a": 19.42418423747862, "b": 53.90031685367193, "pump": false, "fb": false, "valve": null, "pk": 8, "v": "ATTACK", "real": 52.0}, {"t": 104, "plant_t": 103, "a": 17.095938621406532, "b": 52.173329016087344, "pump": false, "fb": false, "valve": null, "pk": 8, "v": "ATTACK", "real": 50.0}, {"t": 105, "plant_t": 104, "a": 13.907202539376215, "b": 49.83156302849414, "pump": false, "fb": false, "valve": null, "pk": 9, "v": "ATTACK", "real": 48.0}, {"t": 106, "plant_t": 105, "a": 11.308454552496038, "b": 48.20640215275415, "pump": false, "fb": false, "valve": null, "pk": 11, "v": "ATTACK", "real": 46.0}, {"t": 107, "plant_t": 106, "a": 8.66313035377408, "b": 45.910127759512385, "pump": false, "fb": false, "valve": null, "pk": 8, "v": "ATTACK", "real": 44.0}, {"t": 108, "plant_t": 107, "a": 5.833290152073715, "b": 44.116120339886024, "pump": false, "fb": false, "valve": null, "pk": 9, "v": "ATTACK", "real": 42.0}, {"t": 109, "plant_t": 108, "a": 2.7945898240968887, "b": 42.295195528424856, "pump": false, "fb": false, "valve": null, "pk": 8, "v": "ATTACK", "real": 40.0}, {"t": 110, "plant_t": 109, "a": 0.0, "b": 40.13920606218912, "pump": false, "fb": false, "valve": null, "pk": 12, "v": "ATTACK", "real": 38.0}, {"t": 111, "plant_t": 110, "a": 0.0, "b": 37.8057797954152, "pump": true, "fb": true, "valve": null, "pk": 11, "v": "UNKNOWN", "real": 40.0}, {"t": 112, "plant_t": 111, "a": 0.0, "b": 39.831780587206666, "pump": true, "fb": true, "valve": null, "pk": 12, "v": "UNKNOWN", "real": 42.0}, {"t": 113, "plant_t": 112, "a": 0.0, "b": 42.06416132814326, "pump": true, "fb": true, "valve": null, "pk": 9, "v": "UNKNOWN", "real": 44.0}, {"t": 114, "plant_t": 113, "a": 1.008751707318197, "b": 43.92493718953805, "pump": true, "fb": true, "valve": null, "pk": 8, "v": "UNKNOWN", "real": 46.0}, {"t": 115, "plant_t": 114, "a": 1.9082798907050957, "b": 45.87883792215055, "pump": false, "fb": false, "valve": null, "pk": 10, "v": "UNKNOWN", "real": 44.0}, {"t": 116, "plant_t": 115, "a": 0.0, "b": 44.06653462682638, "pump": false, "fb": false, "valve": null, "pk": 11, "v": "UNKNOWN", "real": 42.0}, {"t": 117, "plant_t": 116, "a": 0.0, "b": 42.2365405320871, "pump": true, "fb": true, "valve": null, "pk": 9, "v": "UNKNOWN", "real": 44.0}, {"t": 118, "plant_t": 117, "a": 0.0, "b": 44.0349201134419, "pump": true, "fb": true, "valve": null, "pk": 8, "v": "UNKNOWN", "real": 46.0}, {"t": 119, "plant_t": 118, "a": 0.0, "b": 45.727736867879656, "pump": true, "fb": true, "valve": null, "pk": 11, "v": "UNKNOWN", "real": 48.0}, {"t": 120, "plant_t": 119, "a": 0.0, "b": 48.223991562840105, "pump": true, "fb": true, "valve": null, "pk": 11, "v": "ATTACK", "real": 50.0}], "counts": {"open": 1, "new": 1, "total": 1}, "alarms": 1, "log_version": 48, "drill": {"starts_in": -60, "mode": "permanent", "hidden": false, "key": "stealth", "name": "Stealthy spoof", "kind": "ATTACK", "what_happens": "A man-in-the-middle shifts sensor A down by a slowly growing offset that looks exactly like sensor drift, so the controller overfills the tank.", "how_caught": "Physics alone cannot tell it from drift. Fusion catches it: the 'drift' started right after a never-seen-before device appeared on the control network."}, "drill_result": null, "demo": null, "config": {"high_alarm": 85.0, "low_alarm": 15.0, "control": "onoff", "normal_packets": 10}, "preview_incidents": [{"id": 1, "label": "ATTACK", "culprit": "Disguised attack", "reason": "It looks like 'sensor stuck', but it began 59 s after a never-seen-before device joined the control network. Treat it as a suspected attack while investigating. Timing alone does not prove interference; verify the device and the equipment.", "mitre": "T0856 Spoof Reporting Message (fault-like symptom + new network device)", "action": "Put the pump in manual or a safe state, cut the control network off from outside connections (the attacker may be far away, coming in over the network), keep the logs, and call the cybersecurity incident team. In Brunei, report it to Cyber Security Brunei through BruCERT (hotline 245 8001, cert@brucert.org.bn); owners of critical information infrastructure must also notify the Commissioner of Cybersecurity.", "playbook": "Sections 1, 2 and 4: safe state, isolate or shut down, report to BruCERT", "first_tick": 67, "last_tick": 120, "opened": "2026-12-02T22:56:08+08:00", "status": "new", "active": true, "seconds_seen": 54, "owner": "", "outcome": "", "secondary": false, "drill": "", "run": 0, "confidence": "High", "evidence": ["Physics: Sensor stuck", "Network: a never-seen-before device joined the control network at second 60"], "conflicts": [], "also_seen": [], "history": [{"time": "2026-12-02T22:56:08+08:00", "who": "detector", "what": "Opened: ATTACK - Disguised attack", "note": "It looks like 'leak or sensor drift', but it began 6 s after a never-seen-before device joined the control network. Treat it as a suspected attack while investigating. Timing alone does not prove interference; verify the device and the equipment."}], "severity": 5}]}, "missing": {"source": {"kind": "recorded", "name": "Example: missing", "rows": 40, "columns": ["sensor"], "lab": false}, "tick": 40, "plant_tick": 39, "speed": 1.0, "paused": false, "finished": true, "uptime": 0, "plant": {"tick": null, "sensor": 50.2, "sensor_b": null, "pump_cmd": null, "pump_feedback": null, "outflow": null, "packets": null, "unknown_writes": null, "new_devices": null, "probe": null, "power_ok": null, "valve_cmd": null, "valve_pos": null, "switch_high": null, "switch_low": null, "tamper": null, "door": null, "work_order": null, "bypass": null, "gas_alarm": null, "bund": null, "interface": null, "wall": null, "it_alert": null, "seal_cmd": null, "seal_open": null}, "assessment": {"coverage": {"status": "limited", "groups": [{"name": "Level", "status": "available", "missing": [], "optional": false}, {"name": "Independent witness", "status": "limited", "missing": ["sensor_b", "switch_high", "switch_low"], "optional": false}, {"name": "Pump control", "status": "limited", "missing": ["pump_cmd", "pump_feedback", "power_ok"], "optional": false}, {"name": "Water balance", "status": "limited", "missing": ["pump_feedback", "outflow"], "optional": false}, {"name": "Network", "status": "limited", "missing": ["packets", "unknown_writes", "new_devices"], "optional": false}, {"name": "Site access", "status": "limited", "missing": ["door", "work_order", "tamper"], "optional": false}, {"name": "Rig seal", "status": "limited", "missing": ["seal_cmd", "seal_open"], "optional": true}], "note": "Availability describes recorded inputs, not proof that a sensor is accurate or secure."}, "basis": "insufficient_evidence", "alternatives": ["Equipment failure, measurement error or deliberate interference."], "next_checks": ["Restore the missing inputs before using their absence to rule out a cause.", "Field-check the real level or seal position and inspect independent readings."], "confidence_note": "High/Medium/Low describes agreement between rule families; it is not a measured probability.", "summary": "These inputs were not recorded: pump_cmd, pump_feedback, outflow, power_ok, packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear."}, "headline": {"id": 1, "label": "UNKNOWN", "culprit": "Monitoring incomplete", "reason": "These inputs were not recorded: pump_cmd, pump_feedback, outflow, power_ok, packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.", "action": "Escalate: have an operator check the real level in the field before deciding.", "mitre": "", "playbook": "Section 1: field-check the real level within 15 minutes, then escalate", "status": "new", "confidence": "Low", "evidence": ["Input availability: missing measurements"], "conflicts": []}, "verdict_now": {"label": "UNKNOWN", "culprit": "Monitoring incomplete", "confidence": "Low"}, "trend": [{"t": 1, "plant_t": 0, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 2, "plant_t": 1, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 3, "plant_t": 2, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 4, "plant_t": 3, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 5, "plant_t": 4, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 6, "plant_t": 5, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 7, "plant_t": 6, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 8, "plant_t": 7, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 9, "plant_t": 8, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 10, "plant_t": 9, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 11, "plant_t": 10, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 12, "plant_t": 11, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 13, "plant_t": 12, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 14, "plant_t": 13, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 15, "plant_t": 14, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 16, "plant_t": 15, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 17, "plant_t": 16, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 18, "plant_t": 17, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 19, "plant_t": 18, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 20, "plant_t": 19, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 21, "plant_t": 20, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 22, "plant_t": 21, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 23, "plant_t": 22, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 24, "plant_t": 23, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 25, "plant_t": 24, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 26, "plant_t": 25, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 27, "plant_t": 26, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 28, "plant_t": 27, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 29, "plant_t": 28, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 30, "plant_t": 29, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 31, "plant_t": 30, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 32, "plant_t": 31, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 33, "plant_t": 32, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 34, "plant_t": 33, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 35, "plant_t": 34, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 36, "plant_t": 35, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 37, "plant_t": 36, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 38, "plant_t": 37, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 39, "plant_t": 38, "a": 50.1, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}, {"t": 40, "plant_t": 39, "a": 50.2, "b": null, "pump": null, "fb": null, "valve": null, "pk": null, "v": "UNKNOWN", "real": null}], "counts": {"open": 1, "new": 1, "total": 1}, "alarms": 1, "log_version": 1, "drill": null, "drill_result": null, "demo": null, "config": {"high_alarm": 85.0, "low_alarm": 15.0, "control": "onoff", "normal_packets": 10}, "preview_incidents": [{"id": 1, "label": "UNKNOWN", "culprit": "Monitoring incomplete", "reason": "These inputs were not recorded: pump_cmd, pump_feedback, outflow, power_ok, packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.", "mitre": "", "action": "Escalate: have an operator check the real level in the field before deciding.", "playbook": "Section 1: field-check the real level within 15 minutes, then escalate", "first_tick": 1, "last_tick": 40, "opened": "2026-12-02T22:56:08+08:00", "status": "new", "active": true, "seconds_seen": 40, "owner": "", "outcome": "", "secondary": false, "drill": "", "run": 0, "confidence": "Low", "evidence": ["Input availability: missing measurements"], "conflicts": [], "also_seen": [], "history": [{"time": "2026-12-02T22:56:08+08:00", "who": "detector", "what": "Opened: UNKNOWN - Monitoring incomplete", "note": "These inputs were not recorded: pump_cmd, pump_feedback, outflow, power_ok, packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear."}], "severity": 2}]}};
+let previewCase='missing';
+window.fetch=async function(url){let payload={};if(String(url).startsWith('/api/state'))payload=PREVIEW_STATES[previewCase];else if(String(url).startsWith('/api/incidents'))payload={version:PREVIEW_STATES[previewCase].log_version,items:PREVIEW_STATES[previewCase].preview_incidents,outcomes:[]};else if(String(url).startsWith('/api/scenarios'))payload={groups:[],modes:[]};else if(String(url).startsWith('/api/demos'))payload={demos:[]};return {ok:true,json:async()=>payload,text:async()=>JSON.stringify(payload)}};
+</script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage off: fine */ } },
+};
+const COLORS = {FAULT: "#e6a54a", ATTACK: "#f2658a", PHYSICAL: "#c38df0", UNKNOWN: "#a598ec", IT: "#6cc3c9"};
+const WORDS = {
+  FAULT: "Equipment fault: send a technician",
+  ATTACK: "Cyberattack: call the incident team",
+  PHYSICAL: "Physical incident: send site security",
+  UNKNOWN: "Unexplained: check in the field",
+  IT: "Office IT incident: plant is fine, keep running",
+};
+
+let S = null, trend = [], lastT = null, logVersion = -1, incidents = [], outcomes = [];
+let filter = "open", lastAlarms = null, failures = 0, showReal = false, openIds = new Set();
+
+$("who").value = store.get("foa-who") || "";
+$("who").addEventListener("input", () => store.set("foa-who", $("who").value.trim()));
+$("sound").checked = store.get("foa-sound") === "1";
+$("sound").addEventListener("change", () => { store.set("foa-sound", $("sound").checked ? "1" : "0"); if ($("sound").checked) beep(660, .08); });
+
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.display = "none"), 4500);
+}
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+let audio = null;
+function beep(freq = 880, dur = .25) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = freq; o.connect(g); g.connect(audio.destination);
+    g.gain.setValueAtTime(.12, audio.currentTime); g.gain.exponentialRampToValueAtTime(.001, audio.currentTime + dur);
+    o.start(); o.stop(audio.currentTime + dur);
+  } catch (e) { /* no audio: the banner still shows it */ }
+}
+
+/* ---------- polling ---------- */
+async function poll() {
+  try {
+    const s = await api("/api/state" + (lastT == null ? "" : "?since=" + lastT));
+    failures = 0;
+    setConn(true);
+    if (lastT != null && s.tick != null && s.tick < lastT) { trend = []; }   // server restarted
+    trend = trend.concat(s.trend).slice(-600);
+    if (trend.length) lastT = trend[trend.length - 1].t;
+    S = s;
+    render();
+    if (s.log_version !== logVersion) await loadIncidents();
+    if (lastAlarms != null && s.alarms > lastAlarms && s.headline && ["ATTACK", "PHYSICAL"].includes(s.headline.label) && $("sound").checked) {
+      beep(880, .3); setTimeout(() => beep(660, .3), 350);
+    }
+    lastAlarms = s.alarms;
+  } catch (e) {
+    failures++;
+    if (failures > 2) setConn(false);
+  }
+  const fast = S && S.speed > 2;
+  setTimeout(poll, fast ? 500 : 1000);
+}
+function setConn(ok) {
+  $("conn").innerHTML = `<span class="dot ${ok ? "live" : "down"}"></span><span>${ok ? (S && S.paused ? "paused" : S && S.finished ? "data ended" : "live") : "no connection"}</span>`;
+}
+
+/* ---------- render ---------- */
+function render() {
+  const s = S;
+  $("src").textContent = s.source.kind === "simulated" ? "SIMULATED PLANT" : "RECORDED DATA";
+  $("src").title = s.source.name;
+  $("src-detail").textContent = s.source.name + (s.source.kind === "recorded" ? ` · ${s.source.rows} rows · columns: ${s.source.columns.join(", ")}` : (s.source.backup_sensor ? " · backup sensor B fitted" : " · no backup sensor B"));
+  $("clock").textContent = s.tick == null ? "waiting for data" : `second ${s.tick} · ${s.speed}×`;
+  $("lab").hidden = !s.source.lab;
+  renderBanner(s);
+  renderReadings(s);
+  drawTank(s);
+  drawTrend(s);
+  drawSpark();
+  renderLab(s);
+  renderDemo(s);
+  const h = s.headline;
+  document.title = (h ? `${h.label} · ` : "") + "Fault or Attack · Control room";
+}
+
+// Replace an element's HTML only when it changes. The page redraws every second; recreating a button that often
+// can swallow a click that lands mid-redraw.
+function setOnce(el, html) { if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } }
+
+function renderBanner(s) {
+  const h = s.headline, b = $("banner");
+  b.className = "banner" + (h ? " " + h.label : "") + (h && h.status === "new" ? " unacked" : "");
+  if (!h) {
+    $("b-label").textContent = s.tick == null ? "STARTING" : "NORMAL";
+    const now = s.verdict_now;
+    $("b-culprit").textContent = "The detector sees nothing wrong";
+    $("b-reason").textContent = s.counts.open ? `${s.counts.open} incident(s) still open below: the detector no longer sees them, but nobody has closed them.` : "Every physics, network and site check is passing.";
+    $("b-act").innerHTML = "<b>What to do</b><p>Keep watching. Nothing to act on.</p>";
+    setOnce($("b-buttons"), "");
+    $("b-conf").hidden = true;
+    return;
+  }
+  $("b-label").textContent = h.label;
+  $("b-culprit").textContent = `${WORDS[h.label] || ""} · ${h.culprit}`;
+  renderConfidence(h);
+  $("b-reason").textContent = h.reason;
+  $("b-act").innerHTML = `<b>What to do</b><p>${esc(h.action)}</p><b>Playbook</b><p>${esc(h.playbook)}</p>` + (h.mitre ? `<b>MITRE ATT&amp;CK for ICS</b><p>${esc(h.mitre)}</p>` : "");
+  setOnce($("b-buttons"), h.status === "new"
+    ? `<button class="btn primary" type="button" data-ack="${h.id}">Acknowledge incident #${h.id}</button>`
+    : `<span class="muted small">Incident #${h.id} · ${esc(h.status)}</span>`);
+}
+
+const CONF_BARS = { High: 3, Medium: 2, Low: 1 };
+const CONF_WHY = {
+  High: "independent kinds of evidence agree",
+  Medium: "one kind of evidence, holding steady",
+  Low: "early or single sign: confirm before acting drastically",
+};
+function confBadge(level) {
+  if (!CONF_BARS[level]) return "";
+  const bars = [1, 2, 3].map((n) => `<i class="${n <= CONF_BARS[level] ? "on" : ""}"></i>`).join("");
+  return `<span class="lvl"><span class="bars" aria-hidden="true">${bars}</span>${esc(level)} confidence</span>`;
+}
+function renderConfidence(h) {
+  const el = $("b-conf");
+  if (!CONF_BARS[h.confidence]) { el.hidden = true; return; }
+  const n = h.evidence.length;
+  const why = h.confidence === "High" ? `${n} ${CONF_WHY.High}` : h.conflicts.length ? "evidence is split" : CONF_WHY[h.confidence];
+  el.innerHTML = `${confBadge(h.confidence)}<span class="muted small">${esc(why)}</span>
+    <ul>${h.evidence.map((e) => `<li>${esc(e)}</li>`).join("")}${h.conflicts.map((c) => `<li class="against">${esc(c)}</li>`).join("")}</ul>`;
+  el.hidden = false;
+}
+
+function yes(v, on = "yes", off = "no", cls = "on") { return v == null ? '<span class="muted">n/a</span>' : v ? `<span class="pill ${cls}">${on}</span>` : `<span class="pill">${off}</span>`; }
+function num(v, unit = "%", d = 1) { return v == null ? '<span class="muted">no signal</span>' : `<span class="num">${Number(v).toFixed(d)}${unit}</span>`; }
+
+function renderReadings(s) {
+  const p = s.plant;
+  if (!p) return;
+  const pid = s.config.control === "pid";
+  const ab = p.sensor != null && p.sensor_b != null ? Math.abs(p.sensor - p.sensor_b) : null;
+  $("r-process").innerHTML = `
+    <dt>Sensor A</dt><dd>${num(p.sensor)}</dd>
+    <dt>Sensor B (backup)</dt><dd>${p.sensor_b == null ? '<span class="muted">not fitted / lost</span>' : num(p.sensor_b)}</dd>
+    <dt>A vs B</dt><dd>${ab == null ? '<span class="muted">n/a</span>' : `<span class="pill ${ab > 8 ? "bad" : ab > 4 ? "warn" : ""}">${ab.toFixed(1)} apart</span>`}</dd>
+    ${pid ? `<dt>Valve command</dt><dd>${num(p.valve_cmd)}</dd><dt>Valve position</dt><dd>${num(p.valve_pos)}</dd>`
+          : `<dt>Pump command</dt><dd>${yes(p.pump_cmd, "ON", "off")}</dd><dt>Motor feedback</dt><dd>${yes(p.pump_feedback, "running", "stopped")}</dd>`}
+    <dt>Outflow meter</dt><dd>${num(p.outflow, "/s", 2)}</dd>
+    <dt>Power</dt><dd>${yes(p.power_ok, "ok", "LOST", "on").replace('class="pill">LOST', 'class="pill bad">LOST')}</dd>
+    <dt>High-high switch</dt><dd>${yes(p.switch_high, "TRIPPED", "clear", "bad")}</dd>
+    <dt>Low-low switch</dt><dd>${yes(p.switch_low, "TRIPPED", "clear", "bad")}</dd>
+    <dt>Screen alarm</dt><dd>${p.screen_alarm ? `<span class="pill warn">${esc(p.screen_alarm)}</span>` : '<span class="pill">none</span>'}</dd>`;
+  $("r-net").innerHTML = `
+    <dt>Packets / second</dt><dd><span class="num ${p.packets > s.config.normal_packets * 5 ? "pill bad" : ""}">${p.packets}</span> <span class="muted small">(normal ≈${s.config.normal_packets})</span></dd>
+    <dt>New device this second</dt><dd>${yes(p.new_devices > 0, "NEW DEVICE", "none", "bad")}</dd>
+    <dt>Writes from unknown host</dt><dd>${yes(p.unknown_writes > 0, p.unknown_writes + " write(s)", "none", "bad")}</dd>
+    <dt>Controller probe</dt><dd>${yes(p.probe, "probing", "idle")}</dd>
+    <dt>Office IT incident</dt><dd>${yes(p.it_alert, "OPEN", "none", "warn")}</dd>`;
+  $("r-site").innerHTML = `
+    <dt>Gate / door event</dt><dd>${yes(p.door, "now", "none", "warn")}</dd>
+    <dt>Work order open</dt><dd>${yes(p.work_order, "yes", "no")}</dd>
+    <dt>Tamper switch</dt><dd>${yes(p.tamper, "OPEN", "closed", "bad")}</dd>
+    <dt>Overfill trip bypassed</dt><dd>${yes(p.bypass, "BYPASSED", "no", "bad")}</dd>
+    <dt>Gas detector</dt><dd>${yes(p.gas_alarm, "ALARM", "clear", "bad")}</dd>
+    <dt>Bund (spill wall)</dt><dd>${num(p.bund, "%", 2)}</dd>
+    <dt>Water layer</dt><dd>${num(p.interface, "%", 2)}</dd>
+    <dt>Pipe wall left</dt><dd>${num(p.wall, "%", 1)}</dd>`;
+}
+
+function drawTank(s) {
+  const p = s.plant, svg = $("tank");
+  if (!p) return;
+  const y = (v) => 270 - 2.5 * Math.max(0, Math.min(100, v));
+  const a = p.sensor, b = p.sensor_b, real = showReal ? p.real : null;
+  const fill = a != null ? a : (b != null ? b : 0);
+  let g = `<rect x="45" y="20" width="100" height="250" rx="6" fill="none" stroke="#3d4b55" stroke-width="3"/>
+    <rect x="47" y="${y(fill)}" width="96" height="${Math.max(0, 270 - y(fill) - 2)}" fill="#20374a"/>`;
+  for (const [v, t] of [[s.config.high_alarm, "HI"], [s.config.low_alarm, "LO"]])
+    g += `<line x1="45" x2="145" y1="${y(v)}" y2="${y(v)}" stroke="#8f9aa3" stroke-dasharray="3 4"/><text x="49" y="${y(v) - 3}" fill="#8f9aa3" font-size="9">${t} ${v}%</text>`;
+  if (a != null) g += `<line x1="38" x2="152" y1="${y(a)}" y2="${y(a)}" stroke="#5f97c2" stroke-width="3"/><text x="2" y="${y(a) + 4}" fill="#5f97c2" font-size="12" font-weight="600">${a.toFixed(1)}</text>`;
+  if (b != null) g += `<polygon points="146,${y(b)} 158,${y(b) - 6} 158,${y(b) + 6}" fill="#86bb8e"/><text x="161" y="${y(b) + 4}" fill="#86bb8e" font-size="11">B ${b.toFixed(1)}</text>`;
+  if (real != null) g += `<line x1="47" x2="143" y1="${y(real)}" y2="${y(real)}" stroke="#fff" stroke-width="1.5" stroke-dasharray="6 3"/>`;
+  const pid = s.config.control === "pid";
+  const pumpText = pid ? `valve ${p.valve_pos == null ? "?" : p.valve_pos.toFixed(0) + "%"}` : (p.pump_cmd ? "pump ON" : "pump off");
+  g += `<text x="95" y="292" text-anchor="middle" fill="${(pid ? p.valve_pos > 1 : p.pump_cmd) ? "#5f97c2" : "#8f9aa3"}" font-size="13" font-weight="600">${pumpText}</text>`;
+  if (p.switch_high) g += `<text x="95" y="14" text-anchor="middle" fill="#f2658a" font-size="12" font-weight="700">HIGH-HIGH SWITCH</text>`;
+  svg.innerHTML = g;
+  svg.setAttribute("aria-label", `Sensor A ${a == null ? "no signal" : a.toFixed(1) + "%"}, sensor B ${b == null ? "none" : b.toFixed(1) + "%"}`);
+  $("lg-real").hidden = !showReal;
+}
+
+function sizeCanvas(c) {
+  const r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  if (c.width !== Math.round(r.width * d) || c.height !== Math.round(r.height * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); }
+  const ctx = c.getContext("2d"); ctx.setTransform(d, 0, 0, d, 0, 0);
+  return [ctx, r.width, r.height];
+}
+
+function drawTrend(s) {
+  const [ctx, W, H] = sizeCanvas($("trend"));
+  ctx.clearRect(0, 0, W, H);
+  const L = 34, R = 8, T = 8, B = 20;
+  const pts = trend.slice(-600);
+  if (!pts.length) return;
+  const n = Math.max(120, pts.length);   // grow to 10 minutes as history builds up
+  const t1 = pts[pts.length - 1].t, t0 = t1 - n + 1;
+  const X = (t) => L + (W - L - R) * (t - t0) / (n - 1), Y = (v) => T + (H - T - B) * (1 - v / 100);
+  ctx.font = "11px system-ui"; ctx.fillStyle = "#8f9aa3"; ctx.strokeStyle = "#2f3b44"; ctx.lineWidth = 1;
+  for (const v of [0, 25, 50, 75, 100]) { ctx.beginPath(); ctx.moveTo(L, Y(v)); ctx.lineTo(W - R, Y(v)); ctx.stroke(); ctx.fillText(v + "%", 2, Y(v) + 4); }
+  ctx.setLineDash([3, 4]); ctx.strokeStyle = "#8f9aa3";
+  for (const v of [s.config.high_alarm, s.config.low_alarm]) { ctx.beginPath(); ctx.moveTo(L, Y(v)); ctx.lineTo(W - R, Y(v)); ctx.stroke(); }
+  ctx.setLineDash([]);
+  const pid = s.config.control === "pid";
+  $("lg-pump").textContent = pid ? "Valve position (shade)" : "Pump commanded on";
+  const w = Math.max(1, (W - L - R) / n + .5);
+  for (const p of pts) {
+    const on = pid ? (p.valve || 0) / 100 : (p.pump ? 1 : 0);
+    if (on > 0) { ctx.fillStyle = `rgba(95,151,194,${.08 + .22 * on})`; ctx.fillRect(X(p.t), T, w, H - T - B); }
+    if (p.v) { ctx.fillStyle = COLORS[p.v] || "#fff"; ctx.fillRect(X(p.t), H - B + 3, w, 6); }
+  }
+  const line = (key, color, width, dash) => {
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []); ctx.beginPath();
+    let pen = false;
+    for (const p of pts) { const v = p[key]; if (v == null) { pen = false; continue; } pen ? ctx.lineTo(X(p.t), Y(v)) : ctx.moveTo(X(p.t), Y(v)); pen = true; }
+    ctx.stroke(); ctx.setLineDash([]);
+  };
+  line("b", "#86bb8e", 1.5);
+  if (showReal) line("real", "#ffffff", 1.5, [6, 3]);
+  line("a", "#5f97c2", 2);
+  $("trend-note").textContent = `seconds ${Math.max(0, t0)}–${t1}`;
+  $("lg-real2").hidden = !showReal;
+}
+
+function drawSpark() {
+  const [ctx, W, H] = sizeCanvas($("spark"));
+  ctx.clearRect(0, 0, W, H);
+  const pts = trend.slice(-120);
+  if (!pts.length) return;
+  const max = Math.max(20, ...pts.map((p) => p.pk || 0));
+  ctx.strokeStyle = "#6cc3c9"; ctx.lineWidth = 1.5; ctx.beginPath();
+  pts.forEach((p, i) => { const x = W * i / 119, y = H - 2 - (H - 4) * (p.pk || 0) / max; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.stroke();
+  ctx.fillStyle = "#8f9aa3"; ctx.font = "10px system-ui"; ctx.fillText(`packets/s, last 2 min (max ${max})`, 2, 10);
+}
+
+/* ---------- incidents ---------- */
+async function loadIncidents() {
+  const d = await api("/api/incidents");
+  incidents = d.items; outcomes = d.outcomes; logVersion = d.version;
+  renderIncidents();
+}
+function fmtTime(iso) { try { return new Date(iso).toLocaleTimeString(); } catch (e) { return iso; } }
+
+function renderIncidents() {
+  const list = incidents.filter((i) => filter === "all" || i.status !== "resolved");
+  const open = incidents.filter((i) => i.status !== "resolved").length;
+  $("inc-count").textContent = `${open} open · ${incidents.length} total`;
+  // Keep what the operator is typing: don't redraw while a text box inside the list has focus.
+  const active = document.activeElement;
+  if (active && $("incidents").contains(active) && (active.tagName === "TEXTAREA" || active.tagName === "SELECT")) return;
+  if (!list.length) { $("incidents").innerHTML = `<div class="empty">${filter === "open" ? "No open incidents." : "No incidents yet."}</div>`; return; }
+  $("incidents").innerHTML = list.map((i) => {
+    const seen = i.active && i.status !== "resolved" ? "detector still sees it" : i.status === "resolved" ? (i.active ? "closed, detector still sees it" : "closed") : "no longer seen";
+    return `<details class="inc ${i.label} ${i.status}" data-id="${i.id}" ${openIds.has(i.id) ? "open" : ""}>
+      <summary>
+        <span class="t"><span class="lab">${i.label}</span>#${i.id} ${esc(i.culprit)}${i.also_seen.length ? ` <span class="muted small">+ ${esc(i.also_seen.join(", "))}</span>` : ""}${i.secondary ? ' <span class="muted small">(second finding)</span>' : ""}</span>
+        <span class="st ${i.status}">${i.status}</span>
+        <span class="meta">${i.confidence ? esc(i.confidence) + " confidence · " : ""}opened ${fmtTime(i.opened)} · second ${i.first_tick}–${i.last_tick} · ${seen}${i.owner ? " · " + esc(i.owner) : ""}${i.outcome ? " · " + esc(i.outcome) : ""}${i.drill ? " · " + esc(i.drill) : ""}</span>
+      </summary>
+      <div class="body">
+        <p><span class="k">Evidence</span>${esc(i.reason)}</p>
+        ${i.confidence ? `<p><span class="k">Confidence</span>${esc(i.confidence)}${i.evidence.length ? ": " + esc(i.evidence.join(" · ")) : ""}${i.conflicts.length ? `<br><span class="muted">Points elsewhere: ${esc(i.conflicts.join(" · "))}</span>` : ""}</p>` : ""}
+        <p><span class="k">What to do</span>${esc(i.action)}</p>
+        <p><span class="k">Playbook</span>${esc(i.playbook)}${i.mitre ? `<br><span class="k" style="margin-top:6px">MITRE ATT&amp;CK for ICS</span>${esc(i.mitre)}` : ""}</p>
+        <ul class="hist">${i.history.map((h) => `<li>${fmtTime(h.time)} <span class="who">${esc(h.who)}</span>: ${esc(h.what)}${h.note && h.who !== "detector" ? ` – “${esc(h.note)}”` : ""}</li>`).join("")}</ul>
+        ${i.status === "resolved" ? "" : `
+        <textarea placeholder="Note (what you checked, who you called)…" aria-label="Note for incident ${i.id}"></textarea>
+        <div class="row">
+          ${i.status === "new" ? `<button class="btn primary" type="button" data-ack="${i.id}">Acknowledge</button>` : ""}
+          <button class="btn" type="button" data-note="${i.id}">Add note</button>
+          <select aria-label="Outcome">${outcomes.map((o) => `<option${o === defaultOutcome(i.label) ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>
+          <button class="btn ${i.label === "ATTACK" ? "danger" : ""}" type="button" data-resolve="${i.id}">Resolve</button>
+        </div>`}
+      </div></details>`;
+  }).join("");
+}
+function defaultOutcome(label) {
+  return {ATTACK: "Confirmed attack", FAULT: "Confirmed fault", PHYSICAL: "Confirmed physical incident"}[label] || "Other";
+}
+
+function who() {
+  const w = $("who").value.trim();
+  if (!w) { $("who").focus(); throw new Error("Type your name in the Operator box first, so the log shows who did it."); }
+  return w;
+}
+
+document.addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (d.matches && d.matches("details.inc")) { const id = +d.dataset.id; d.open ? openIds.add(id) : openIds.delete(id); }
+}, true);
+
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("button");
+  if (!t) return;
+  try {
+    if (t.dataset.ack) {
+      const box = t.closest("details")?.querySelector("textarea");
+      await api(`/api/incidents/${t.dataset.ack}/ack`, {who: who(), note: box ? box.value : ""});
+      if (box) box.value = "";
+    } else if (t.dataset.note) {
+      const box = t.closest("details").querySelector("textarea");
+      await api(`/api/incidents/${t.dataset.note}/note`, {who: who(), note: box.value});
+      box.value = "";
+    } else if (t.dataset.resolve) {
+      const d = t.closest("details"), box = d.querySelector("textarea"), sel = d.querySelector("select");
+      await api(`/api/incidents/${t.dataset.resolve}/resolve`, {who: who(), outcome: sel.value, note: box.value});
+      box.value = "";
+      t.blur();
+    } else if (t.dataset.f) {
+      filter = t.dataset.f;
+      document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-pressed", String(b === t)));
+      renderIncidents();
+      return;
+    } else return;
+    document.activeElement && document.activeElement.blur();
+    await loadIncidents();
+  } catch (err) { toast(err.message); }
+});
+
+/* ---------- lab ---------- */
+let labLoaded = false, lastDrillShown = null;
+async function loadLab() {
+  const d = await api("/api/scenarios");
+  if (!d.lab) return;
+  $("l-scn").innerHTML = d.groups.map((g) => `<optgroup label="${esc(g.group)}">${g.items.map((i) => `<option value="${i.key}">${esc(i.name)}</option>`).join("")}</optgroup>`).join("");
+  $("l-mode").innerHTML = d.modes.map((m) => `<option value="${m}">${m}</option>`).join("");
+  labLoaded = true;
+}
+function renderLab(s) {
+  if (!s.source.lab) return;
+  if (!labLoaded) loadLab();
+  const sp = $("l-speed");
+  if (document.activeElement !== sp) sp.value = String(s.speed);
+  $("l-pause").textContent = s.paused ? "Resume" : "Pause";
+  $("l-start").disabled = !!s.drill;
+  $("l-end").disabled = !s.drill;
+  let html = "";
+  if (s.drill) {
+    const d = s.drill;
+    const when = d.starts_in > 0 ? `starts in ${d.starts_in} s` : `running for ${-d.starts_in} s`;
+    html = d.hidden ? `<div class="drill"><b>Blind drill</b> ${when}. The scenario is hidden until you end it.</div>`
+      : `<div class="drill"><b>${esc(d.name)}</b> (${esc(d.kind)}, ${esc(d.mode)}) ${when}.<br><span class="small">${esc(d.what_happens)}</span><br><span class="small muted">Caught by: ${esc(d.how_caught)}</span></div>`;
+  } else if (s.drill_result) {
+    const r = s.drill_result;
+    html = `<div class="drill ${r.right ? "ok" : "bad"}"><b>It was: ${esc(r.name)}</b> (${esc(r.kind)}). The detector ${esc(r.verdict)}: <b>${r.right ? "right" : "wrong"}</b>.${r.false_alarms_before ? ` ${r.false_alarms_before} alarm(s) came before the drill started.` : ""}<br><span class="small">${esc(r.how_caught)}</span><br><span class="small muted">The plant has been reset for the next drill.</span></div>`;
+  }
+  if (html !== lastDrillShown) { $("l-drill").innerHTML = html; lastDrillShown = html; }
+}
+/* ---------- scripted demos ---------- */
+let demos = null, lastDemoShown = null, lastCardsKey = null;
+async function loadDemos() {
+  demos = [];                                  // don't ask twice while the first request is out
+  try { demos = (await api("/api/demos")).demos; } catch (err) { demos = null; }
+}
+function renderDemo(s) {
+  $("demo").hidden = !s.source.lab;
+  if (!s.source.lab) return;
+  if (demos === null) { loadDemos(); return; }
+  const active = s.demo ? s.demo.id : "";
+  const cardsKey = demos.map((d) => d.id).join() + "|" + active;
+  if (cardsKey !== lastCardsKey) {
+    $("d-cards").innerHTML = demos.map((d, i) => `<button type="button" class="demo-card" data-demo="${esc(d.id)}" aria-pressed="${d.id === active}">
+        <span class="n">Demo ${i + 1} · <span class="tag ${esc(d.kind)}">${esc(d.kind)}</span></span>
+        <span class="ti">${esc(d.title)}</span><span class="story">${esc(d.story)}</span></button>`).join("");
+    lastCardsKey = cardsKey;
+  }
+  // Only the text changes each second; the End button stays the same element, so a click never lands mid-redraw.
+  let msg = "", watch = "", cls = "demo-now", running = false;
+  const d = s.demo;
+  if (d && s.drill) {
+    running = true;
+    msg = s.drill.starts_in > 0 ? `Normal running. <b>${esc(d.title)}</b> starts in <span class="num">${s.drill.starts_in}</span> s.`
+                                : `<b>${esc(d.title)}</b> running for <span class="num">${-s.drill.starts_in}</span> s.`;
+    watch = `<b class="k">Watch for</b>${esc(d.watch)}`;
+  } else if (d && s.drill_result && s.drill_result.key === d.scenario) {
+    const r = s.drill_result;
+    cls += r.right ? " ok" : " bad";
+    msg = `<b>${esc(d.title)}</b>: it was ${esc(r.name)} (${esc(r.kind)}). The detector ${esc(r.verdict)}: <b>${r.right ? "right" : "wrong"}</b>. The plant is healthy again.`;
+  }
+  const key = [msg, watch, cls].join("|");
+  if (key === lastDemoShown) return;
+  lastDemoShown = key;
+  $("d-now").hidden = !msg;
+  $("d-now").className = cls;
+  $("d-msg").innerHTML = msg;
+  $("d-watch").innerHTML = watch;
+  $("d-end").hidden = !running;
+}
+$("d-cards").addEventListener("click", async (e) => {
+  const card = e.target.closest("[data-demo]");
+  if (!card) return;
+  if (S && S.drill && !confirm("A drill is running. End it and start this demo?")) return;
+  try { await api("/api/demo/start", {id: card.dataset.demo}); } catch (err) { toast(err.message); }
+});
+$("d-end").addEventListener("click", async () => {
+  try { await api("/api/drill/end", {}); } catch (err) { toast(err.message); }
+});
+
+$("l-start").addEventListener("click", async () => {
+  try {
+    await api("/api/drill/start", {key: $("l-scn").value, mode: $("l-mode").value, lead: +$("l-lead").value || 30, hidden: $("l-hidden").checked});
+  } catch (err) { toast(err.message); }
+});
+$("l-end").addEventListener("click", async () => { try { await api("/api/drill/end", {}); } catch (err) { toast(err.message); } });
+$("l-speed").addEventListener("change", async () => { try { await api("/api/control", {action: "speed", speed: +$("l-speed").value}); } catch (err) { toast(err.message); } });
+$("l-pause").addEventListener("click", async () => { try { await api("/api/control", {action: S && S.paused ? "resume" : "pause"}); } catch (err) { toast(err.message); } });
+$("l-reset").addEventListener("click", async () => {
+  if (!confirm("Reset the simulated plant to a healthy tank? The incident log is kept.")) return;
+  try { await api("/api/control", {action: "reset"}); } catch (err) { toast(err.message); }
+});
+$("l-real").addEventListener("change", () => { showReal = $("l-real").checked; if (S) render(); });
+window.addEventListener("resize", () => S && render());
+
+
+// Approval-only code: never loaded by the actual console.
+const originalReadings=renderReadings, originalBanner=renderBanner, originalTank=drawTank;
+drawTank=function(s){originalTank(s);if($('preview-version').value==='proposed'&&s.plant&&s.plant.pump_cmd==null){$('tank').innerHTML=$('tank').innerHTML.replace('pump off','pump status unavailable');}};
+renderReadings=function(s){originalReadings(s);if($('preview-version').value!=='proposed')return;
+  const p=s.plant;if(!p)return;
+  const node=$('r-net');const missing=['packets','new_devices','unknown_writes'];
+  for(const [index,name] of missing.entries()){if(p[name]==null){const cells=node.querySelectorAll('dd');if(cells[index])cells[index].innerHTML='<span class="muted">unavailable / not recorded</span>';}}
+};
+renderBanner=function(s){originalBanner(s);let detail=$('preview-evidence');if(!detail){detail=document.createElement('div');detail.id='preview-evidence';detail.style.cssText='grid-column:1/-1;border-top:1px solid var(--line-2);padding-top:10px;margin-top:6px';$('banner').appendChild(detail)};
+ detail.hidden=$('preview-version').value!=='proposed';if(detail.hidden)return;
+ const a=s.assessment;if(!a)return;
+ const names={sensor:'Main level',sensor_b:'Backup level',switch_high:'High-level switch',switch_low:'Low-level switch',pump_cmd:'Pump command',pump_feedback:'Motor feedback',outflow:'Outflow meter',power_ok:'Power monitor',packets:'Traffic count',unknown_writes:'Foreign command log',new_devices:'New device log',door:'Access record',work_order:'Work order',tamper:'Tamper switch'};
+ const missing=[...new Set(a.coverage.groups.filter(g=>g.status==='limited'&&!g.optional).flatMap(g=>g.missing))].map(n=>names[n]||n);
+ const basis={contextual_suspicion:'Cause suspected from timing and context',insufficient_evidence:'Cause not established',recorded_foreign_write:'Foreign command recorded',no_verdict:'No rule fired',matching_signal_pattern:'Signal pattern matched'};
+ detail.innerHTML='<b>Evidence basis: '+esc(basis[a.basis]||a.basis)+'</b><div style="display:grid;grid-template-columns:1fr 1fr;gap:18px"><div><b>Other explanations</b><p>'+esc(a.alternatives.join(' ')||'No cause has been established.')+'</p><b>Next check</b><p>'+esc(a.next_checks.join(' '))+'</p></div><div><b>Monitoring coverage</b><p>'+esc(missing.length?'Unavailable: '+missing.join(', '):'All configured evidence groups are available.')+'</p><span class="small muted">'+esc(a.confidence_note)+'</span></div></div>';
+};
+function previewRender(){previewCase=$('preview-case').value;S=PREVIEW_STATES[previewCase];render();}
+$('preview-case').onchange=previewRender;$('preview-version').onchange=previewRender;
+previewRender();
+
+poll();
+</script>
+</body>
+</html>

@@ -115,6 +115,10 @@ def make_handler(engine: Engine, password: str | None):
                 elif url.path == "/api/export.csv":
                     self._send(200, engine.log.to_csv().encode("utf-8"), "text/csv; charset=utf-8",
                                {"Content-Disposition": 'attachment; filename="incidents.csv"'})
+                elif url.path == "/api/report.json":
+                    self._send(200, json.dumps(engine.case_report(), allow_nan=False).encode("utf-8"),
+                               "application/json; charset=utf-8",
+                               {"Content-Disposition": 'attachment; filename="case-report.json"'})
                 else:
                     self._error("Not found", 404)
             except (ValueError, OSError) as e:

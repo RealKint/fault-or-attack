@@ -286,6 +286,15 @@ class ApiTests(unittest.TestCase):
                          ["Acknowledged", "Note", "Resolved: Confirmed attack"])
         self.assertIn(b"Zahin", self.call("/api/export.csv")[1])
 
+    def test_downloaded_case_report_contains_evidence_and_scope(self):
+        status, body = self.call("/api/report.json")
+        self.assertEqual(status, 200)
+        report = json.loads(body)
+        self.assertEqual(report["schema_version"], 1)
+        self.assertIn("coverage", report["assessment"])
+        self.assertIn("simulation_truth", report)
+        self.assertNotIn("real", report["inputs"])
+
     def test_demo_routes(self):
         demos = json.loads(self.call("/api/demos")[1])["demos"]
         self.assertEqual([d["id"] for d in demos], ["fault", "attack", "tricky"])

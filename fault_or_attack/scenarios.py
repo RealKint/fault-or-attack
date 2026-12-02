@@ -250,9 +250,10 @@ RESPONSES: dict[str, str] = {
               "cybersecurity incident team. In Brunei, report it to Cyber Security Brunei through BruCERT "
               "(hotline 245 8001, cert@brucert.org.bn); owners of critical information infrastructure must also "
               "notify the Commissioner of Cybersecurity.",
-    "IT": "Keep the plant running: the control system shows no sign of the attack. Cut the link between office IT and "
-          "the control network (firewall or data diode), keep watching the detector, and run the plant from the "
-          "control room only. Report the IT incident to BruCERT. Reconnect office IT last, after it is clean.",
+    "IT": "No effect was detected in the monitored plant signals. The responsible operator must use the site's "
+          "incident process and independent safety checks to decide whether to continue operating. Cut the link "
+          "between office IT and the control network, keep watching, preserve logs and report the IT incident "
+          "to BruCERT. Reconnect office IT only after the incident team clears it.",
     "UNKNOWN": "Escalate: have an operator check the real level in the field before deciding.",
     "PHYSICAL": "Make the process safe and send site security with a technician to the spot; keep CCTV, door and badge "
                 "logs. Theft or sabotage: call the police. A safety or spill incident: report to SHENA and the Petroleum "
