@@ -39,6 +39,14 @@ FORCE_TAG = "T101.P101.FORCE"     # hand override: ON runs the pump whatever the
 FILL_TAG = "T101.LIC101.SP"       # level setpoint (realistic plant) / pump stops above this (simple plant), in %
 CLOCK_TAG = "T101.CLOCK"          # the DCS's second counter: a heartbeat
 
+# The DCS's own security counters (its audit log, as numbers). Each is a running total since the DCS started; the
+# reader turns it into "how many this second". A real DCS may publish these under other names, or not at all.
+SECURITY_TAGS: dict[str, tuple[str, str]] = {
+    "blocked_logins": ("DCS.SEC.REFUSED_LOGINS", "logins turned away (no encryption, no account, wrong password)"),
+    "blocked_writes": ("DCS.SEC.REFUSED_WRITES", "writes turned away (an account that may only read)"),
+}
+COUNTER_FIELDS = set(SECURITY_TAGS)
+
 NOT_FROM_A_DCS = {"tick", "packets", "unknown_writes", "new_devices", "decoy_hits", "decoy_writes"}
 
 
@@ -47,8 +55,10 @@ def node_id(tag: str) -> str:
 
 
 def default_map() -> dict[str, str]:
-    """The tag map for our own simulated DCS."""
-    return {field: node_id(tag) for field, (tag, _, _) in PROCESS_TAGS.items()}
+    """The tag map for our own simulated DCS: the process readings and its security counters."""
+    m = {field: node_id(tag) for field, (tag, _, _) in PROCESS_TAGS.items()}
+    m.update({field: node_id(tag) for field, (tag, _) in SECURITY_TAGS.items()})
+    return m
 
 
 def parse_tag_map(text: str | None) -> dict[str, str] | None:

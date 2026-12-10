@@ -22,7 +22,7 @@ FAMILY = {
     "_site_switches": WITNESS, "_physical_damage": WITNESS, "_power": WITNESS, "_hardwired_witness": WITNESS,
     "_drift_vs_backup": WITNESS, "_wall_thinning": WITNESS, "_water_layer": WITNESS, "_bund_leak": WITNESS,
     "_network": NETWORK, "_it_spread": NETWORK, "_foreign_writes": NETWORK, "_it_only": NETWORK,
-    "_decoy_contact": NETWORK,
+    "_decoy_contact": NETWORK, "_blocked_attempt": NETWORK,
     "_pump_without_command": CONTROL, "_valve_tracking": CONTROL, "_control_law": CONTROL,
     "_probe_echo": CONTROL, "_ignores_valve": CONTROL, "_pump_no_run": CONTROL,
 }
@@ -78,6 +78,9 @@ class FaultOrAttackDetector:
         self.last_decoy: int | None = None        # when the decoy PLC was last contacted (Modbus lab)
         self.last_decoy_write: int | None = None  # when someone last tried to WRITE to the decoy
         self.decoy_total = 0                      # decoy contacts in the current run of contacts
+        self.last_blocked: int | None = None      # when a control system last turned an attempt away (DCS log)
+        self.last_blocked_write: int | None = None  # when it last refused a WRITE
+        self.blocked_total = 0                    # attempts turned away in the current run of attempts
         self.episode_start: int | None = None     # second the current problem began (first verdict after quiet)
         self.last_alarm: int | None = None        # last second the detector said anything at all
         self.steady_label: str | None = None      # confidence: the firm answer being given ...
@@ -137,6 +140,13 @@ class FaultOrAttackDetector:
             self.decoy_total += rec.decoy_hits
         if rec.decoy_writes:
             self.last_decoy_write = rec.tick
+        if rec.blocked_logins or rec.blocked_writes:
+            if not self._blocked_recent(rec.tick):
+                self.blocked_total = 0                # a new run of attempts: start counting again
+            self.last_blocked = rec.tick
+            self.blocked_total += rec.blocked_logins + rec.blocked_writes
+        if rec.blocked_writes:
+            self.last_blocked_write = rec.tick
         if rec.door and not rec.work_order:
             self.last_unplanned = rec.tick
         if rec.tamper and not rec.work_order:
@@ -171,7 +181,7 @@ class FaultOrAttackDetector:
                  self._hardwired_witness, self._pump_no_run,
                  self._outflow_high, self._flatline, self._freezing, self._drift_vs_backup, self._mass_balance,
                  self._slow_balance, self._wall_thinning, self._water_layer, self._bund_leak, self._decoy_contact,
-                 self._it_only)
+                 self._blocked_attempt, self._it_only)
         for i, rule in enumerate(rules):
             raw = rule()
             if raw:
@@ -222,6 +232,8 @@ class FaultOrAttackDetector:
                     support.setdefault(NETWORK, f"an office IT incident has been open since second {self.it_since}")
                 elif fused.label == "ATTACK" and self._decoy_recent(tick):
                     support.setdefault(NETWORK, f"the decoy PLC was contacted at second {self.last_decoy}")
+                elif fused.label == "ATTACK" and self._blocked_recent(tick):
+                    support.setdefault(NETWORK, f"the DCS turned an attempt away at second {self.last_blocked}")
                 elif fused.label == "ATTACK":
                     support.setdefault(NETWORK, f"a never-seen-before device joined the control network at second "
                                                 f"{self.last_new_device}")
@@ -283,7 +295,8 @@ class FaultOrAttackDetector:
         since = v.tick - self.last_unplanned
         network = (self.last_new_device is not None and v.tick - self.last_new_device <= cfg.access_window) \
             or any(r.unknown_writes for r in self.h[-cfg.access_window:]) \
-            or (self.last_decoy is not None and v.tick - self.last_decoy <= cfg.access_window)
+            or (self.last_decoy is not None and v.tick - self.last_decoy <= cfg.access_window) \
+            or (self.last_blocked is not None and v.tick - self.last_blocked <= cfg.access_window)
         if network:
             return v
         if since > cfg.access_window:
@@ -317,6 +330,13 @@ class FaultOrAttackDetector:
                            f"It looks like '{v.culprit.lower()}', but the decoy PLC was contacted "
                            f"{v.tick - self.last_decoy} s ago. Nothing in the plant should ever talk to it, and "
                            "worn-out equipment does not scan the network.")
+        if v.label == "FAULT" and self._blocked_recent(v.tick):
+            # The DCS turned someone away moments ago (see _blocked_attempt). A symptom now may be the same person
+            # getting in another way: an attack in disguise until ruled out.
+            return Verdict(v.tick, "ATTACK", "Disguised attack",
+                           f"It looks like '{v.culprit.lower()}', but the DCS refused a login or write attempt "
+                           f"{v.tick - self.last_blocked} s ago. Someone is trying to get into the control system, "
+                           "and worn-out equipment does not try passwords.")
         if v.label != "FAULT" or self.last_new_device is None:
             return v
         since = v.tick - self.last_new_device
@@ -697,6 +717,31 @@ class FaultOrAttackDetector:
                       "the cybersecurity team before it reaches a real controller.")
         return Verdict(tick, "UNKNOWN", culprit, reason, action=action)
 
+    def _blocked_recent(self, tick: int) -> bool:
+        return self.last_blocked is not None and 0 <= tick - self.last_blocked <= self.cfg.fusion_window
+
+    def _blocked_attempt(self):
+        """The control system's own security log turned an attempt away (a refused login or write on the DCS) and the
+        plant looks fine. The defence worked, but blocked is not the same as reported: someone tried. Like a decoy
+        contact it is an early warning (UNKNOWN) on its own; with a fault-like symptom it becomes an attack."""
+        tick = self.h[-1].tick
+        if not self._blocked_recent(tick):
+            return None
+        wrote = self.last_blocked_write is not None and tick - self.last_blocked_write <= self.cfg.fusion_window
+        if wrote:
+            culprit = "Blocked write attempt on the DCS"
+            reason = (f"The DCS refused a write at second {self.last_blocked_write}: an account that may only read "
+                      "tried to change the plant, so a password may have been stolen. Nothing reached the plant.")
+            action = ("Keep running: the plant is unaffected. Find which machine and account tried, change that "
+                      "account's password, call the cybersecurity team and report the attempt to BruCERT.")
+        else:
+            culprit = "Blocked login attempt on the DCS"
+            reason = (f"The DCS turned away {self.blocked_total} login attempt(s), last at second {self.last_blocked}: "
+                      "no password, a wrong one, or no encryption. Nothing reached the plant.")
+            action = ("Keep running: the plant is unaffected. Ask whether someone is setting up a new connection. If "
+                      "not, find the machine and call the cybersecurity team; report repeated attempts to BruCERT.")
+        return Verdict(tick, "UNKNOWN", culprit, reason, action=action)
+
     def _foreign_writes(self):
         if self.h[-1].unknown_writes:
             return self._v("ATTACK", "Command injection",
@@ -707,7 +752,7 @@ class FaultOrAttackDetector:
         cfg = self.cfg
         return not (any(r.unknown_writes for r in self.h[-cfg.fusion_window:])
                     or (self.last_new_device is not None and tick - self.last_new_device <= cfg.fusion_window)
-                    or self._decoy_recent(tick)
+                    or self._decoy_recent(tick) or self._blocked_recent(tick)
                     or (self.last_it is not None and tick - self.last_it <= cfg.it_window))
 
     def _pump_without_command(self):

@@ -34,7 +34,7 @@ from ..plant import Record, TankSimulator
 from . import DEFAULT_PATH, DEFAULT_PORT, default_url, require
 from ._loop import LoopThread
 from .security import CERT_DIR
-from .tags import CLOCK_TAG, FILL_TAG, FORCE_TAG, NAMESPACE, PROCESS_TAGS, TANK
+from .tags import CLOCK_TAG, FILL_TAG, FORCE_TAG, NAMESPACE, PROCESS_TAGS, SECURITY_TAGS, TANK
 
 
 class SimDcs:
@@ -58,6 +58,7 @@ class SimDcs:
         self.lock = threading.Lock()
         self.events: deque[str] = deque(maxlen=20)
         self.peers_seen: set[str] = set()
+        self.refused = {"blocked_logins": 0, "blocked_writes": 0}   # running totals, published as DCS.SEC.* tags
         self.last: Record | None = None
         self.fill_applied = self._own_fill()
         self.server = None
@@ -86,9 +87,9 @@ class SimDcs:
             from .security import secure_server
             await secure_server(
                 server, self.cert_dir, self.console_password, self.engineer_password,
-                on_refused=lambda user: self.event(f"login REFUSED for user {user or '(none)'!r}"),
-                on_refused_write=lambda user, tags: self.event(
-                    f"user {user!r} tried to write {', '.join(tags)}: REFUSED (read-only account)"))
+                on_refused=lambda user: self._refused("blocked_logins", f"login REFUSED for user {user or '(none)'!r}"),
+                on_refused_write=lambda user, tags: self._refused(
+                    "blocked_writes", f"user {user!r} tried to write {', '.join(tags)}: REFUSED (read-only account)"))
         else:
             server.set_security_policy([ua.SecurityPolicyType.NoSecurity])
         idx = await server.register_namespace(NAMESPACE)
@@ -103,6 +104,9 @@ class SimDcs:
         self.n_fill = await tank.add_variable(ua.NodeId(FILL_TAG, idx), FILL_TAG, float(self.fill_applied),
                                               ua.VariantType.Double)
         self.n_clock = await tank.add_variable(ua.NodeId(CLOCK_TAG, idx), CLOCK_TAG, 0, ua.VariantType.UInt32)
+        diag = await server.nodes.objects.add_object(ua.NodeId("DCS", idx), "DCS")
+        self.n_security = {field: await diag.add_variable(ua.NodeId(tag, idx), tag, 0, ua.VariantType.UInt32)
+                           for field, (tag, _) in SECURITY_TAGS.items()}
         await self.n_force.set_writable()
         await self.n_fill.set_writable()
         await server.start()
@@ -118,6 +122,18 @@ class SimDcs:
             peer = name[0] if isinstance(name, tuple) and name else str(name)
             if kwargs.get("external") or (args and args[-1] is True):
                 self._seen(peer)
+                if self.secure:
+                    start = session.create_session
+
+                    async def checked_start(params, *a, **kw):
+                        # A secure client always sends its certificate here. None means someone trying to come in
+                        # with no encryption: they will see there is no such way in and give up.
+                        if not params.ClientCertificate:
+                            self._refused("blocked_logins", f"{peer} tried to connect with no encryption and no "
+                                                            "login: REFUSED")
+                        return await start(params, *a, **kw)
+
+                    session.create_session = checked_start
                 write = session.write
 
                 async def logged_write(params):
@@ -143,6 +159,12 @@ class SimDcs:
             self.events.append(line)
         if self.echo:
             print("  dcs:", line, flush=True)
+
+    def _refused(self, counter: str, text: str) -> None:
+        """An attempt the DCS turned away: count it (the console reads the counter) and log it."""
+        with self.lock:
+            self.refused[counter] += 1
+        self.event(text)
 
     def _seen(self, peer: str) -> None:
         with self.lock:
@@ -200,6 +222,10 @@ class SimDcs:
                 dv = ua.DataValue(ua.Variant(float(value) if kind == "Double" else bool(value), vtype))
             await node.write_value(dv)
         await self.n_clock.write_value(ua.Variant(rec.tick, ua.VariantType.UInt32))
+        with self.lock:
+            totals = dict(self.refused)
+        for field, node in self.n_security.items():
+            await node.write_value(ua.Variant(totals[field], ua.VariantType.UInt32))
         self.last = rec
         return rec
 

@@ -29,6 +29,13 @@ PLAYBOOK = {
     "PHYSICAL": "Section 4: site security; SHENA and the Petroleum Authority for safety or spill incidents",
     "UNKNOWN": "Section 1: field-check the real level within 15 minutes, then escalate",
 }
+# A few answers need a different section from the rest of their label.
+PLAYBOOK_BY_CULPRIT = {
+    "Blocked login attempt on the DCS": "Sections 1 and 4: plant unaffected, keep running; find the machine, report "
+                                        "repeated attempts to BruCERT",
+    "Blocked write attempt on the DCS": "Sections 1 and 4: plant unaffected, keep running; change the account's "
+                                        "password, report the attempt to BruCERT",
+}
 
 OUTCOMES = ("Confirmed attack", "Confirmed fault", "Confirmed physical incident", "Planned work",
             "False alarm", "Other")
@@ -146,7 +153,7 @@ class IncidentLog:
 
     def _open(self, v: Verdict, tick: int, secondary: bool) -> Incident:
         inc = Incident(id=self.next_id, label=v.label, culprit=v.culprit, reason=v.reason, mitre=v.mitre,
-                       action=v.action, playbook=PLAYBOOK.get(v.label, ""), first_tick=tick, last_tick=tick,
+                       action=v.action, playbook=PLAYBOOK_BY_CULPRIT.get(v.culprit, PLAYBOOK.get(v.label, "")), first_tick=tick, last_tick=tick,
                        opened=now(), secondary=secondary, run=self.run, confidence=v.confidence,
                        evidence=list(v.evidence), conflicts=list(v.conflicts))
         self.next_id += 1

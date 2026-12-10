@@ -68,6 +68,10 @@ Theme: **safety for oil and gas critical infrastructure**.
     [--engineer-password E]`: Basic256Sha256 Sign&Encrypt only, no anonymous, `console` read-only, `engineer`
     read/write; self-signed certs in `opcua_certs/`, git-ignored; clients log in with `--opcua-password`).
     The hacker menu's DCS actions use the same attacker (`--opcua-password` = a stolen console password).
+    Blocked attempts reach the console: the DCS publishes `DCS.SEC.REFUSED_LOGINS` / `REFUSED_WRITES` (running
+    totals; the reader turns them into per-second `blocked_logins` / `blocked_writes` Record fields).
+    `detector._blocked_attempt` = UNKNOWN on its own (like the decoy), ATTACK "Disguised attack" with a fault-like
+    symptom within `fusion_window`. Zero in the simulator, so all six evaluations were identical (10 Dec 2026).
     The reader sees the process, not the network: forced pump = ATTACK, but a raised setpoint is only UNKNOWN
     (README Known limits, `tests/test_opcua.py`). Added 10 Dec 2026; detector untouched, so results are unchanged.
 - Electrical fault `relay` (`scenarios.ELECTRICAL_SCENARIOS`, simple plant only, not in the headline

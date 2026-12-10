@@ -277,6 +277,102 @@ class SecureModeTests(unittest.TestCase):
             SimDcs(self.cfg, port=free_port(), autostep=False, echo=False, secure=True, cert_dir=self.certs)
 
 
+class BlockedAttemptDetectorTests(unittest.TestCase):
+    """The detector's rule for attempts a control system turned away. No network: records built by hand."""
+
+    def run_plant(self, blocked_at=None, kind="blocked_logins", scenario=None, seconds=WARMUP + 120):
+        from fault_or_attack.plant import TankSimulator
+        cfg = replace(Config(), inject_at=WARMUP + 5)
+        sim = TankSimulator(cfg, scenario, "permanent", True, 1)
+        det = FaultOrAttackDetector(cfg)
+        out = []
+        for _ in range(seconds):
+            rec = sim.step()
+            if rec.tick == blocked_at:
+                setattr(rec, kind, 1)
+            v = det.observe(rec)
+            if v:
+                out.append(v)
+        return out
+
+    def test_a_blocked_login_alone_is_a_warning_and_then_ends(self):
+        window = Config().fusion_window
+        verdicts = self.run_plant(blocked_at=WARMUP, seconds=WARMUP + window + 60)
+        blocked = [v for v in verdicts if v.culprit == "Blocked login attempt on the DCS"]
+        self.assertTrue(blocked)
+        self.assertEqual({v.label for v in blocked}, {"UNKNOWN"})
+        self.assertIn("Keep running", blocked[0].action)
+        self.assertEqual([v for v in verdicts if v.label in ("FAULT", "ATTACK")], [])
+        self.assertLessEqual(max(v.tick for v in blocked), WARMUP + window,
+                             "the warning should end once the fusion window has passed")
+
+    def test_a_blocked_write_names_a_stolen_password(self):
+        verdicts = self.run_plant(blocked_at=WARMUP, kind="blocked_writes")
+        self.assertIn("Blocked write attempt on the DCS", {v.culprit for v in verdicts})
+
+    def test_a_fault_right_after_a_blocked_attempt_is_a_disguised_attack(self):
+        verdicts = self.run_plant(blocked_at=WARMUP, scenario="pump")
+        attacks = [v for v in verdicts if v.label == "ATTACK"]
+        self.assertTrue(attacks, {(v.label, v.culprit) for v in verdicts})
+        self.assertEqual(attacks[0].culprit, "Disguised attack")
+        self.assertIn("refused a login or write attempt", attacks[0].reason)
+
+    def test_nothing_blocked_changes_nothing(self):
+        self.assertEqual([v for v in self.run_plant() if v.label != "UNKNOWN"], [])
+
+
+@unittest.skipUnless(HAVE_ASYNCUA, "needs the optional asyncua library")
+class BlockedAttemptsReachTheConsoleTests(unittest.TestCase):
+    """End to end: a secure DCS turns the hacker away, and the console, reading the DCS, is told."""
+
+    CONSOLE_PW = "test-console-pw-2"
+
+    def setUp(self):
+        from fault_or_attack.opcua.dcs import SimDcs
+        from fault_or_attack.opcua.reader import OpcUaSource
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.certs = Path(self.tmp.name)
+        self.cfg = Config()
+        self.dcs = SimDcs(self.cfg, port=free_port(), autostep=False, echo=False, secure=True,
+                          console_password=self.CONSOLE_PW, cert_dir=self.certs)
+        self.addCleanup(self.dcs.close)
+        self.dcs.step()
+        self.reader = OpcUaSource(self.cfg, self.dcs.url, interval=0, record_dir=None, echo=False,
+                                  password=self.CONSOLE_PW, cert_dir=self.certs)
+        self.addCleanup(self.reader.close)
+        self.det = FaultOrAttackDetector(self.cfg)
+        self.tick(WARMUP)
+
+    def tick(self, n):
+        out = []
+        for _ in range(n):
+            self.dcs.step()
+            v = self.det.observe(self.reader.next())
+            if v:
+                out.append(v)
+        return out
+
+    def attack(self, action, password=None):
+        from fault_or_attack.opcua.attacker import run
+        return run(action, self.dcs.url, say=lambda _: None, password=password, cert_dir=self.certs)
+
+    def test_the_reader_reads_the_security_counters(self):
+        self.assertIn("blocked_logins", self.reader.nodes)
+        self.assertIn("blocked_writes", self.reader.nodes)
+
+    def test_a_refused_open_attack_shows_on_the_console(self):
+        self.assertFalse(self.attack("pump-on"))
+        verdicts = self.tick(5)
+        self.assertIn(("UNKNOWN", "Blocked login attempt on the DCS"), {(v.label, v.culprit) for v in verdicts})
+        self.assertFalse(self.dcs.sim.forced)
+
+    def test_a_refused_write_with_a_stolen_password_shows_on_the_console(self):
+        self.assertFalse(self.attack("pump-on", password=self.CONSOLE_PW))
+        verdicts = self.tick(5)
+        self.assertIn(("UNKNOWN", "Blocked write attempt on the DCS"), {(v.label, v.culprit) for v in verdicts})
+
+
 @unittest.skipUnless(HAVE_ASYNCUA, "needs the optional asyncua library")
 class OpcUaAttackerSafetyTests(unittest.TestCase):
     def test_refuses_public_internet_targets(self):

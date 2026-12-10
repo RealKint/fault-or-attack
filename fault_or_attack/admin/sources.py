@@ -30,10 +30,12 @@ VISIBLE_FIELDS = (
     "tick", "sensor", "sensor_b", "pump_cmd", "pump_feedback", "outflow", "packets", "unknown_writes", "new_devices",
     "probe", "power_ok", "valve_cmd", "valve_pos", "switch_high", "switch_low", "tamper", "door", "work_order",
     "bypass", "gas_alarm", "bund", "interface", "wall", "it_alert", "decoy_hits", "decoy_writes",
+    "blocked_logins", "blocked_writes",
 )
 BOOL_FIELDS = {"pump_cmd", "pump_feedback", "probe", "power_ok", "switch_high", "switch_low", "tamper", "door",
                "work_order", "bypass", "gas_alarm", "it_alert"}
-INT_FIELDS = {"tick", "packets", "unknown_writes", "new_devices", "decoy_hits", "decoy_writes"}
+INT_FIELDS = {"tick", "packets", "unknown_writes", "new_devices", "decoy_hits", "decoy_writes", "blocked_logins",
+              "blocked_writes"}
 
 # Scenarios offered in the lab panel, grouped the way an instructor thinks about them.
 LAB_GROUPS = {
@@ -206,6 +208,7 @@ class RowBuilder:
             bypass=get("bypass", False), gas_alarm=get("gas_alarm", False), bund=get("bund", 0.0),
             interface=row.get("interface"), wall=row.get("wall"), it_alert=get("it_alert", False),
             decoy_hits=get("decoy_hits", 0), decoy_writes=get("decoy_writes", 0),
+            blocked_logins=get("blocked_logins", 0), blocked_writes=get("blocked_writes", 0),
         )
 
 

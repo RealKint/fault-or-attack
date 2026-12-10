@@ -122,6 +122,8 @@ python "FAULT OR ATTACK.py" --opcua-attack pump-on --opcua-password CONSOLE_PW  
 | Someone with the console password | (no accounts) | can read, cannot write: the console account is read-only |
 | The engineer account | (no accounts) | reads and writes; the DCS logs it as an engineer change |
 
+**Blocked is not the same as reported.** A refused attack must still reach the control room: someone tried. The DCS publishes its security log as two counters, `DCS.SEC.REFUSED_LOGINS` and `DCS.SEC.REFUSED_WRITES`, and the console's reader turns them into evidence. On its own, a blocked attempt is an early warning, like a decoy contact: **UNKNOWN, "Blocked login attempt on the DCS"** (or **"Blocked write attempt"**, which suggests a stolen password), with the advice to keep running, find the machine, call the cyber team and report to BruCERT. If a fault-like symptom follows within two minutes, it becomes **ATTACK, "Disguised attack"**. The rule only uses these counters, which are always zero in the simulator, so every published result is unchanged (all six evaluations re-run on 10 Dec 2026 and compared line by line).
+
 Secure mode means: only Basic256Sha256 Sign-and-Encrypt connections; no anonymous login; a read-only `console` account (all the detector needs) and an `engineer` account that may write. Leave out `--engineer-password` and nobody can write at all. Refused logins and refused writes are logged. The DCS makes its own certificate the first time, in `opcua_certs/` (git-ignored). It is lab-grade: passwords on the command line, and any client certificate is accepted; a real site would use its own accounts and a certificate trust list.
 
 ## The website

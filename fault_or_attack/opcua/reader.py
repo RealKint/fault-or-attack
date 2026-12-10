@@ -8,8 +8,10 @@ Read-only on purpose: this source only ever reads. It has no code path that writ
 change the plant (the easiest thing for a site's Management of Change process to approve).
 
 What it gives the detector: the process readings (level, flow, pump command and feedback, float switches, valve).
-That feeds the Physics, Control and Hard-wired evidence. What it cannot see: the network. Who else is talking to the
-DCS needs a separate passive network tap, so the network counters stay at their quiet defaults here.
+That feeds the Physics, Control and Hard-wired evidence. It also reads the DCS's own security counters (refused
+logins, refused writes) when the DCS publishes them, so an attempt the DCS blocked still reaches the control room:
+blocked is not the same as reported. What it cannot see: the rest of the network (who else talks to the DCS
+successfully) needs a separate passive network tap, so those network counters stay at their quiet defaults here.
 
 A tag with a Bad status (a failed transmitter, lost communication) is treated as no reading, never as a number.
 If the DCS stops answering, the control room hears nothing (sensor = no reading) and the reader keeps reconnecting.
@@ -29,7 +31,7 @@ from ..plant import Record
 from . import default_url, require
 from ._loop import LoopThread
 from .security import CERT_DIR, CONSOLE, explain, secure_client
-from .tags import check_tag_map, default_map
+from .tags import COUNTER_FIELDS, check_tag_map, default_map
 
 DEFAULT_RECORD_DIR = PROJECT_DIR / "opcua_logs"
 RETRY_EVERY = 3.0      # seconds between reconnection attempts
@@ -60,6 +62,7 @@ class OpcUaSource:
         self.resolved: dict[str, str] = {}  # field -> node id as the server numbers it
         self.connected = False
         self.last_row: dict | None = None
+        self.counters: dict[str, int] = {}  # last running total of each security counter
         self.last_emit: float | None = None
         self.next_retry = 0.0
         self.tick = 0
@@ -152,8 +155,22 @@ class OpcUaSource:
                 row[field] = None                         # Bad or Uncertain: not a reading we can use
                 continue
             v = dv.Value.Value
+            if field in COUNTER_FIELDS:
+                row[field] = self._per_second(field, int(v))
+                continue
             row[field] = bool(v) if field in BOOL_FIELDS else int(v) if field in INT_FIELDS else float(v)
         return row
+
+    def _per_second(self, field: str, total: int) -> int:
+        """A running total from the DCS -> how many happened since the last reading. The first reading only sets the
+        starting point, and a total that went DOWN means the DCS restarted: start again from there."""
+        last = self.counters.get(field)
+        self.counters[field] = total
+        if last is None or total < last:
+            return 0
+        if total > last:
+            self.event(f"the DCS turned away {total - last} attempt(s) ({field.replace('_', ' ')})")
+        return total - last
 
     def next(self) -> Record | None:
         now = time.monotonic()
@@ -165,6 +182,8 @@ class OpcUaSource:
             if self.last_row is None:
                 return None
             row = dict(self.last_row, sensor=None, sensor_b=None)   # DCS silent: no level reading this second
+            for field in COUNTER_FIELDS & set(row):
+                row[field] = 0                                       # and nothing new from its security log
         else:
             self.last_row = row
         row = {k: v for k, v in row.items() if v is not None or k in ("sensor", "sensor_b")}

@@ -83,6 +83,9 @@ class Record:
     # Decoy PLC (Modbus lab only): a fake device nothing in the plant should ever talk to.
     decoy_hits: int = 0         # connections and requests the decoy received this second
     decoy_writes: int = 0       # of those, write requests (someone trying to change something)
+    # A control system's own security log (DCS over OPC UA): attempts it turned away. Nothing reached the plant.
+    blocked_logins: int = 0     # logins refused this second (wrong password, no account, no encryption)
+    blocked_writes: int = 0     # writes refused this second (an account that may only read)
 
 
 def screen_alarm(trusted: float, power_ok: bool, mismatch: bool, a_lost: bool, backup: bool,
