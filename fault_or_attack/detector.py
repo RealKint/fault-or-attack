@@ -35,7 +35,8 @@ _CHECK_MEMORY = ("replay_streak", "replay_from", "link_low", "want_probe", "anom
 @dataclass
 class Verdict:
     tick: int
-    label: str        # "FAULT", "ATTACK", "PHYSICAL" (an on-site person or physical damage), "IT" (office IT hit,
+    label: str        # "FAULT", "ATTACK", "HUMAN" (most likely the maintenance crew), "PHYSICAL" (an on-site person
+                      # or physical damage), "IT" (office IT hit,
                       # plant proven fine: keep running) or "UNKNOWN"
     culprit: str      # best guess at what is going on
     reason: str       # the evidence, in words an operator understands
@@ -81,6 +82,7 @@ class FaultOrAttackDetector:
         self.last_blocked: int | None = None      # when a control system last turned an attempt away (DCS log)
         self.last_blocked_write: int | None = None  # when it last refused a WRITE
         self.blocked_total = 0                    # attempts turned away in the current run of attempts
+        self.last_planned: int | None = None      # last second a work order was open (people expected on site)
         self.episode_start: int | None = None     # second the current problem began (first verdict after quiet)
         self.last_alarm: int | None = None        # last second the detector said anything at all
         self.steady_label: str | None = None      # confidence: the firm answer being given ...
@@ -147,6 +149,8 @@ class FaultOrAttackDetector:
             self.blocked_total += rec.blocked_logins + rec.blocked_writes
         if rec.blocked_writes:
             self.last_blocked_write = rec.tick
+        if rec.work_order:
+            self.last_planned = rec.tick
         if rec.door and not rec.work_order:
             self.last_unplanned = rec.tick
         if rec.tamper and not rec.work_order:
@@ -227,8 +231,10 @@ class FaultOrAttackDetector:
                 conflicts.append(f"{family}: {r_raw.culprit} ({fused.label})")
                 return
             support.setdefault(family, r_raw.culprit)
-            if fused.label != r_raw.label:          # fusion turned it into an attack or an on-site cause
-                if fused.label == "ATTACK" and self.last_it is not None and tick - self.last_it <= cfg.it_window:
+            if fused.label != r_raw.label:          # fusion turned it into an attack, an on-site cause or human error
+                if fused.label == "HUMAN":
+                    support.setdefault(WITNESS, "a work order is open: the crew is working on site")
+                elif fused.label == "ATTACK" and self.last_it is not None and tick - self.last_it <= cfg.it_window:
                     support.setdefault(NETWORK, f"an office IT incident has been open since second {self.it_since}")
                 elif fused.label == "ATTACK" and self._decoy_recent(tick):
                     support.setdefault(NETWORK, f"the decoy PLC was contacted at second {self.last_decoy}")
@@ -284,7 +290,31 @@ class FaultOrAttackDetector:
 
     def _fuse(self, v: Verdict) -> Verdict:
         v = self._fuse_network(v)
-        return self._fuse_site(v)
+        v = self._fuse_site(v)
+        return self._fuse_human(v)
+
+    # A pump or valve not doing what the controller says. During maintenance the crew is the first thing to check.
+    HUMAN_CULPRITS = {"Unauthorised pump control": "ATTACK", "Unauthorised valve control": "ATTACK",
+                      "Pump will not stop": "FAULT", "Valve not following command": "FAULT"}
+
+    def _fuse_human(self, v: Verdict) -> Verdict:
+        """Human error during maintenance: a pump or valve that does not do what the controller asks, while a work
+        order is open and the network is quiet, was most likely moved by the crew on site (work done without
+        isolation tags is a frequent cause of trips: 10 Dec 2026 industry review). Any network or IT evidence keeps
+        it an ATTACK, so an attacker cannot hide behind a maintenance window. Trade-offs: an insider among the crew,
+        acting by hand, is shown as HUMAN; and a pump relay or valve that really fails DURING maintenance is shown
+        as HUMAN too. The advice covers both: check with the crew first; if nobody touched it, it is equipment."""
+        if self.HUMAN_CULPRITS.get(v.culprit) != v.label:
+            return v
+        if self.last_planned is None or v.tick - self.last_planned > self.cfg.planned_grace:
+            return v
+        if not self._network_quiet(v.tick):
+            return v
+        return Verdict(v.tick, "HUMAN", "Manual action during maintenance",
+                       f"{v.reason} But a work order is open and nothing unusual happened on the network, so most "
+                       "likely someone in the crew moved it by hand (for example, work without the isolation in "
+                       "place).",
+                       action="")
 
     def _fuse_site(self, v: Verdict) -> Verdict:
         """Physical-side fusion: a symptom that starts soon after someone came on site WITHOUT a work order, with no

@@ -27,7 +27,8 @@ Theme: **safety for oil and gas critical infrastructure**.
     `KNOWN_SCENARIOS` holds them all. MITRE ATT&CK for ICS IDs and recommended responses
     included. Each runs `permanent`, `transient` or `intermittent`.
   - `admin/` — the control-room console (`--admin`, http://127.0.0.1:8800): live plant,
-    NORMAL/FAULT/ATTACK/PHYSICAL/IT/UNKNOWN banner, incidents with ack/notes/resolve,
+    NORMAL/FAULT/ATTACK/HUMAN/PHYSICAL/IT/UNKNOWN banner, incidents with ack/notes/resolve, alarm list with
+    triage (`alarms.py`), per-incident sequence-of-events CSV (`soe.py`, `/api/incidents/<id>/soe.csv`),
     audit log in `admin_logs/` (git-ignored), CSV playback, lab panel for drills.
     Standard library only. Shows High/Medium/Low confidence with the evidence behind it.
     `admin/demos.py` holds the 3 one-click stage demos (fault = `leak`, attack = `command`,
@@ -78,6 +79,16 @@ Theme: **safety for oil and gas critical infrastructure**.
     same second twice. Engine gained `replace_source()` (switch open -> secure DCS). Test: `StageDemoTests`.
     The reader sees the process, not the network: forced pump = ATTACK, but a raised setpoint is only UNKNOWN
     (README Known limits, `tests/test_opcua.py`). Added 10 Dec 2026; detector untouched, so results are unchanged.
+- Industry review 10 Dec 2026 (offshore operations): DCS has no cyberattack code, human error causes many trips,
+  pilot should focus on alarm management on pumps/motors. Added in response (detector change, six evaluations
+  re-run against the previous commit):
+  - HUMAN verdict (`detector._fuse_human`): "Unauthorised pump/valve control", "Pump will not stop" or "Valve not
+    following command" while a work order is open (`cfg.planned_grace`) and `_network_quiet` -> HUMAN "Manual action
+    during maintenance". Scenario `human_error` (`scenarios.HUMAN_SCENARIOS`, scored separately, tests/test_human.py).
+  - Alarm triage (`fault_or_attack/alarms.py`, engine `triage`, state `alarm_list`): chattering = 3+ activations in
+    60 s (ISA-18.2), fleeting, unexplained, explained; rate per 10 min, flood > 10 (EEMUA 191). Scenario
+    `near_limit` (`NUISANCE_SCENARIOS`, simple plant, kind UNKNOWN).
+  - Sequence of events (`fault_or_attack/soe.py`, engine `soe_csv`): state changes only, with detector answers.
 - Electrical fault `relay` (`scenarios.ELECTRICAL_SCENARIOS`, simple plant only, not in the headline
   scores): pump relay welded shut. `detector._pump_without_command` tells "failed to stop" (running on
   command, kept running after OFF) from "started by itself"; failed-to-stop with a quiet network

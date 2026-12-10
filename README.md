@@ -58,7 +58,9 @@ python "FAULT OR ATTACK.py" --admin --realistic     # PI-valve plant
 ```
 
 Everything above runs a scenario and prints a verdict. The console is what an operator would actually sit in front of. The detector runs live, one reading per second, and the screen shows:
-- **The answer now.** A banner that reads NORMAL, or FAULT, ATTACK, PHYSICAL, IT or UNKNOWN with the evidence, what to do, the playbook section and the MITRE ATT&CK for ICS technique.
+- **The answer now.** A banner that reads NORMAL, or FAULT, ATTACK, HUMAN, PHYSICAL, IT or UNKNOWN with the evidence, what to do, the playbook section and the MITRE ATT&CK for ICS technique.
+- **The alarm list (triage).** Each of the operator's own screen alarms, labelled: *Explained* (by the detector's answer), *Nuisance: chattering* (3 or more activations in 60 s with nothing behind it, the ISA-18.2 definition; fix with a deadband or on-delay), *Nuisance: fleeting* (cleared within 5 s), *Unexplained* (field-check it) or *Cleared*. Plus the alarm rate: alarms in the last 10 minutes, flagged as a flood above 10 (EEMUA 191).
+- **The sequence of events.** Every incident has a *Download sequence of events (CSV)* button: every state change around it (pump command and feedback, alarms, doors, work orders, network and DCS security events, sensor signal lost or back) with the detector's answers in the same timeline, for the engineers' root-cause analysis.
 - **The plant.** The tank, a trend of sensors A and B with the pump or valve, and the readings the detector uses: process, control network (packets, new devices, foreign writes) and the hard-wired site signals.
 - **Incidents.** The detector repeats its verdict every second; the console turns that into one incident per problem. An operator acknowledges it, adds notes and resolves it with an outcome (confirmed attack, confirmed fault, false alarm...). Closing an ATTACK as anything else needs a note saying how it was ruled out. An early warning (UNKNOWN) is closed into the firm answer that explains it.
 - **An audit log.** Every change is written with the time and the operator's name to `admin_logs/` (one JSON line per event), and the incident list downloads as CSV for the shift report.
@@ -225,6 +227,24 @@ The slow-balance check is the tank version of **computational pipeline monitorin
 
 This matches a gap regulators are now naming. Australia's 2026 independent review of its critical-infrastructure law found the regime too cyber-heavy, saying it "neglects physical security, personnel security, and all-hazards supply chain". It also asked for physical threat vectors such as drones, and OT cybersecurity, to be examined. Fault or Attack answers FAULT, ATTACK or PHYSICAL in one system.
 
+## Human error and alarm management (from an industry review)
+
+On 10 Dec 2026 we walked an offshore operations professional through the project. Three things he said shaped this:
+the DCS flags only high-high and low-low limits and has no code that identifies a cyberattack; human error (work
+without isolation tags, a valve moved by accident) is a frequent cause of trips and false alarms; and a pilot should
+focus on alarm management on small equipment such as pumps and motors.
+
+- **HUMAN, a sixth answer.** A pump or valve that does not do what the controller says (started by itself, will not
+  stop, valve not following its command) while a **work order is open and the network is quiet** is most likely the
+  crew on site: *check with the maintenance crew, put the isolation back; not a cyber report*. Before this, a
+  technician running a pump by hand during maintenance was reported as a cyberattack. Any network or IT evidence keeps
+  it an ATTACK, so an attacker cannot hide behind a maintenance window. Scenario `human_error` (lab panel group *Human
+  error*): HUMAN in 10 of 10 seeds on both plants (`tests/test_human.py`); the same hand action with no work order is
+  still PHYSICAL. Scored separately, so the headline results are unchanged.
+- **Alarm triage and the sequence-of-events export** (see the console section above). Scenario `near_limit` runs the
+  tank just under its high alarm: the alarm chatters every few seconds, the detector stays at UNKNOWN, and triage
+  labels it *Nuisance: chattering* (`tests/test_alarm_management.py`).
+
 ## What the control room does next: the incident playbook
 
 [`docs/Brunei OT Incident Playbook.md`](<docs/Brunei OT Incident Playbook.md>) is a one-page plan for a Brunei control room: when to escalate, whether to isolate or keep running, the order to restore systems in, and who to report to (BruCERT, the Commissioner of Cybersecurity, SHENA, the Petroleum Authority). Each detector answer leads to a row in it:
@@ -237,6 +257,7 @@ This matches a gap regulators are now naming. Australia's 2026 independent revie
 | IT (office IT hit, plant fine) | Keep running and cut the IT-OT link (sections 1 and 2) |
 | PHYSICAL | Site security; SHENA and the Petroleum Authority for safety or spill incidents; a bypassed safety trip under Directive No. 01/2021 (section 4) |
 | UNKNOWN | Field-check the real level within 15 minutes, then escalate (section 1) |
+| HUMAN | Check with the maintenance crew and restore the isolation; not a cyber report (section 1) |
 
 The playbook is a snapshot of a shared document; it is a student proposal, not legal advice.
 
@@ -244,6 +265,8 @@ The playbook is a snapshot of a shared document; it is a student proposal, not l
 
 Physical side, found by the deeper tests:
 - **Theft under cover of a work order.** If the thief is on site legitimately (a work order is open), the theft is reported as a FAULT "slow leak", not as theft. Insider risk needs personnel security, not only sensors.
+- **During maintenance, a pump or valve that misbehaves is blamed on the crew first.** With a work order open and a quiet network, a pump relay or valve that really fails, or an insider in the crew acting by hand, is shown as HUMAN, not FAULT or ATTACK. The advice covers both: check with the crew; if nobody touched it, it is the equipment (switch it off at its breaker).
+- **Alarm triage reads only the alarm text and timing.** It cannot see an alarm's priority, its setpoint or how a site has configured it; a real pilot would read those from the DCS's alarm configuration.
 - **Theft with no access record.** Someone who climbs the fence leaves no gate or badge event, so a theft tap outside the bund looks like a slow leak outside the bund. It is still flagged within minutes and sends someone to walk the line, but as a FAULT. Perimeter sensors (fence vibration, CCTV analytics) would close this.
 - **Very slow events.** Losses under about 0.01% of the tank per second (0.005% for water ingress) are not caught within an hour; daily inventory reconciliation and inspections (API 653) remain the backstop.
 - **Rain plus theft.** Heavy rain raises the bund like a leak does; the detector only treats a rising bund as a leak when the gas detector also smells product, but a theft during a heavy shower has not been tested.

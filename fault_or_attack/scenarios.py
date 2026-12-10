@@ -230,8 +230,35 @@ IT_SCENARIOS: dict[str, ScenarioInfo] = {
         kind="ATTACK"),
 }
 
+# Human error during maintenance. From the 10 Dec 2026 industry review (offshore operations): work done without
+# isolation tags, or a valve moved by accident, is a frequent cause of unexpected trips and false alarms. Scored
+# separately (tests), not in the headline accuracy, so the published numbers stay comparable.
+# kind "HUMAN" = most likely the crew on site: check with them first; not a cyber report.
+HUMAN_SCENARIOS: dict[str, ScenarioInfo] = {
+    "human_error": ScenarioInfo(
+        "Manual action during maintenance", "Human error",
+        "A technician working under a work order runs the pump (or opens the valve) by hand while the isolation is "
+        "not in place, as happens when work is done without isolation tags.",
+        "The pump or valve moves although the controller did not ask, while a work order is open and nothing "
+        "unusual happened on the network: most likely the crew on site, not an attacker.",
+        kind="HUMAN"),
+}
+
+# Nuisance alarms (alarm management, the pilot focus the 10 Dec 2026 industry review recommended). Simple plant only.
+# The detector honestly says UNKNOWN ("Unexplained alarm"); the console's alarm triage then labels the alarm as
+# chattering, a nuisance to fix with a deadband or on-delay (ISA-18.2), not a fault or an attack.
+NUISANCE_SCENARIOS: dict[str, ScenarioInfo] = {
+    "near_limit": ScenarioInfo(
+        "Tank run at its high-alarm limit", "Nuisance alarm",
+        "The tank is run just under its high-level alarm (85 %), so ordinary sensor noise keeps crossing the limit "
+        "and the alarm comes and goes every few seconds. Nothing is wrong with the plant.",
+        "No fault or attack signature; the same alarm fires again and again within a minute: chattering, a "
+        "nuisance alarm (fix it with a deadband or an on-delay).",
+        kind="UNKNOWN"),
+}
+
 KNOWN_SCENARIOS: dict[str, ScenarioInfo] = {**SCENARIOS, **STRESS_ATTACKS, **PHYSICAL_SCENARIOS, **IT_SCENARIOS,
-                                             **ELECTRICAL_SCENARIOS}
+                                             **ELECTRICAL_SCENARIOS, **HUMAN_SCENARIOS, **NUISANCE_SCENARIOS}
 
 
 SMART_ATTACKS = ("smart_replay", "stealth")    # added after the detector was first tuned
@@ -269,6 +296,10 @@ RESPONSES: dict[str, str] = {
           "the control network (firewall or data diode), keep watching the detector, and run the plant from the "
           "control room only. Report the IT incident to BruCERT. Reconnect office IT last, after it is clean.",
     "UNKNOWN": "Escalate: have an operator check the real level in the field before deciding.",
+    "HUMAN": "Call the maintenance crew on site first: stop the manual action and put the isolation back (lock-out, "
+             "tag-out). This is not a cyber report. If nobody touched it, it is the equipment (a stuck relay or "
+             "valve): switch it off at its breaker and send a technician. If network evidence appears, treat it as "
+             "an attack.",
     "PHYSICAL": "Make the process safe and send site security with a technician to the spot; keep CCTV, door and badge "
                 "logs. Theft or sabotage: call the police. A safety or spill incident: report to SHENA and the Petroleum "
                 "Authority. If there is network evidence too, treat it as a cyberattack as well and report to BruCERT.",

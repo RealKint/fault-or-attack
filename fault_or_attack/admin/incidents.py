@@ -19,7 +19,7 @@ from ..detector import Verdict
 
 
 # Most urgent first. The console's headline shows the most urgent incident the detector still sees.
-SEVERITY = {"ATTACK": 5, "PHYSICAL": 4, "FAULT": 3, "UNKNOWN": 2, "IT": 1}
+SEVERITY = {"ATTACK": 5, "PHYSICAL": 4, "FAULT": 3, "HUMAN": 3, "UNKNOWN": 2, "IT": 1}
 
 # Which part of docs/Brunei OT Incident Playbook.md each answer leads to (the table in the README).
 PLAYBOOK = {
@@ -28,6 +28,7 @@ PLAYBOOK = {
     "IT": "Sections 1 and 2: keep running, cut the IT-OT link",
     "PHYSICAL": "Section 4: site security; SHENA and the Petroleum Authority for safety or spill incidents",
     "UNKNOWN": "Section 1: field-check the real level within 15 minutes, then escalate",
+    "HUMAN": "Section 1: check with the maintenance crew, restore the isolation; not a cyber report",
 }
 # A few answers need a different section from the rest of their label.
 PLAYBOOK_BY_CULPRIT = {
@@ -37,7 +38,7 @@ PLAYBOOK_BY_CULPRIT = {
                                         "password, report the attempt to BruCERT",
 }
 
-OUTCOMES = ("Confirmed attack", "Confirmed fault", "Confirmed physical incident", "Planned work",
+OUTCOMES = ("Confirmed attack", "Confirmed fault", "Confirmed physical incident", "Human error", "Planned work",
             "False alarm", "Other")
 
 

@@ -10,6 +10,8 @@ import time
 from collections import deque
 from dataclasses import asdict
 
+from ..alarms import AlarmTriage
+from ..soe import SoeRecorder
 from ..config import Config
 from ..detector import FaultOrAttackDetector, Verdict
 from ..plant import Record
@@ -39,6 +41,8 @@ class Engine:
         self.last_verdict: Verdict | None = None
         self.last_verdict_tick: int | None = None
         self.alarms = 0                          # incidents opened so far (the page beeps when it goes up)
+        self.triage = AlarmTriage()              # the operator's own screen alarms, each labelled (alarm management)
+        self.soe = SoeRecorder()                 # sequence of events, for the engineers' root-cause analysis
         self.drill_result: dict | None = None    # the last drill's reveal
         self.demo: Demo | None = None            # the scripted demo being shown, if the drill is one
         self.started = time.time()
@@ -66,6 +70,8 @@ class Engine:
                 self.detector.want_probe = False
             opened = self.log.observe(v, self.clock)
             self.alarms += len(opened)
+            self.triage.observe(rec.screen_alarm, v, self.clock)
+            self.soe.observe(rec, v, self.clock)
             if v is not None:
                 self.last_verdict, self.last_verdict_tick = v, self.clock
             self.last = rec
@@ -130,6 +136,18 @@ class Engine:
             self.recent.clear()
             self.last_verdict = None
             self.last_verdict_tick = None
+
+    def soe_csv(self, inc_id: int, before: int = 120, after: int = 30) -> str:
+        """The sequence of events around one incident: from `before` s before it opened to `after` s after it was
+        last seen."""
+        with self.lock:
+            try:
+                inc = self.log.get(inc_id)
+            except KeyError as e:
+                raise ValueError(str(e).strip("'\"")) from None
+            title = (f"Sequence of events for incident #{inc.id}: {inc.label} . {inc.culprit} "
+                     f"(console seconds {inc.first_tick}-{inc.last_tick})")
+            return self.soe.to_csv(inc.first_tick - before, inc.last_tick + after, title)
 
     def replace_source(self, source) -> object:
         """Read from a different data source from now on (the stage demo switches from the open DCS to the secured
@@ -239,6 +257,7 @@ class Engine:
                 "trend": trend,
                 "counts": self.log.counts(),
                 "alarms": self.alarms,
+                "alarm_list": self.triage.summary(),
                 "log_version": self.log.version,
                 "drill": drill,
                 "drill_result": self.drill_result,

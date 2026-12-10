@@ -118,6 +118,10 @@ def make_handler(engine: Engine, password: str | None):
                 elif url.path == "/api/export.csv":
                     self._send(200, engine.log.to_csv().encode("utf-8"), "text/csv; charset=utf-8",
                                {"Content-Disposition": 'attachment; filename="incidents.csv"'})
+                elif m := re.fullmatch(r"/api/incidents/(\d+)/soe\.csv", url.path):
+                    inc_id = int(m.group(1))
+                    self._send(200, engine.soe_csv(inc_id).encode("utf-8"), "text/csv; charset=utf-8",
+                               {"Content-Disposition": f'attachment; filename="incident-{inc_id}-soe.csv"'})
                 else:
                     self._error("Not found", 404)
             except (ValueError, OSError) as e:

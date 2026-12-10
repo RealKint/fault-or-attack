@@ -44,6 +44,8 @@ LAB_GROUPS = {
     "Cyberattacks": ("spoof", "replay", "smart_replay", "stealth", "command", "dos", "forge"),
     "Physical (on site)": ("theft", "hand_valve", "bypass", "tamper_b", "drone", "corrosion"),
     "Office IT incidents": ("it_hit", "it_spread", "it_fault"),
+    "Human error (maintenance)": ("human_error",),
+    "Nuisance alarms (alarm triage)": ("near_limit",),
     "Planned work (should stay quiet)": ("bypass_planned",),
 }
 

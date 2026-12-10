@@ -357,7 +357,7 @@ class TankSimulator:
                     self.last_probe_end = self.tick
             valve_cmd = 0.0 if (probing or not power_ok) else self.u
             self.cmd_out = power_ok
-            forced = self.forced or f in ("command", "forge", "tamper_b", "hand_valve", *REPLAYS)   # someone forces the valve wide open
+            forced = self.forced or f in ("command", "forge", "tamper_b", "hand_valve", "human_error", *REPLAYS)   # someone forces the valve wide open
             self.valve_real += cfg.valve_lag * ((100.0 if forced else valve_cmd) - self.valve_real)
             self.valve_model += cfg.valve_lag * (valve_cmd - self.valve_model)
             # Replay malware reports where the valve SHOULD be, hiding that it is wide open.
@@ -367,10 +367,13 @@ class TankSimulator:
             inflow = cfg.pump_flow * self.valve_real / 100 if pump_really_runs else 0.0
         else:
             # --- on/off mode: hysteresis so the pump does not chatter ---
+            on_below, off_above = cfg.pump_on_below, cfg.pump_off_above
+            if f == "near_limit":                   # run just under the high alarm (a nuisance-alarm case)
+                on_below, off_above = cfg.high_alarm - 1.0, cfg.high_alarm + 0.5
             if power_ok:
-                if trusted < cfg.pump_on_below:
+                if trusted < on_below:
                     self.pump_cmd = True
-                elif trusted > cfg.pump_off_above:
+                elif trusted > off_above:
                     self.pump_cmd = False
             else:
                 self.pump_cmd = False
@@ -393,7 +396,7 @@ class TankSimulator:
                 self.relay_welded = True            # contacts weld while carrying the motor current
             if self.relay_welded and f == "relay":
                 pump_really_runs = True             # the relay cannot open: the pump runs whatever the controller says
-            if self.forced or f in ("command", "forge", "tamper_b", "hand_valve", *REPLAYS):
+            if self.forced or f in ("command", "forge", "tamper_b", "hand_valve", "human_error", *REPLAYS):
                 pump_really_runs = True             # the attacker (or someone at the pump) forces it ON
             if not power_ok:
                 pump_really_runs = False
@@ -511,7 +514,7 @@ class TankSimulator:
 
     def _events_for(self, f: str | None, at: int) -> dict[str, bool]:
         t = self.tick
-        planned = f in ("maint_leak", "bypass_planned")
+        planned = f in ("maint_leak", "bypass_planned", "human_error")
         return {
             # Unplanned visitors arrive shortly before they act; the maintenance crew opens a work order first.
             "door": (f in ("theft", "hand_valve") and t == at - 30) or (planned and t == at - 60),

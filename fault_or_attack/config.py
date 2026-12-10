@@ -105,6 +105,7 @@ class Config:
     it_window: int = 3600         # a fault or a new device within this long of an office IT incident = the attack spreading
     it_confirm: int = 60          # plant checks must pass this long after an office IT incident to call the plant fine
     access_window: int = 600      # a symptom this soon after unplanned site access (no work order) = on-site cause
+    planned_grace: int = 60       # a pump/valve moved by hand while a work order is open (or closed this recently) = human error
     damage_window: int = 5        # physical damage: several independent hard-wired signs within this many seconds
     gas_threshold: float = 1.0    # spill collected in the bund (% of tank) at which the gas detector alarms
     corrosion_start: float = 0.02 # corrosion: the leak starts this small (% of tank per second) ...

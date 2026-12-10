@@ -17,6 +17,7 @@
   --physical: #c38df0; --physical-soft: #33224a;
   --unknown: #a598ec; --unknown-soft: #2c2748;
   --it: #6cc3c9; --it-soft: #173539;
+  --human: #7fb2f0; --human-soft: #1c2c42;
   --ok: #86bb8e; --ok-soft: #1f3324;
   --radius: 10px;
   --font: "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -59,6 +60,7 @@ main { padding: 14px 18px 40px; display: grid; gap: 14px; max-width: 1500px; mar
 .banner.PHYSICAL { background: var(--physical-soft); border-left-color: var(--physical); } .banner.PHYSICAL h1 { color: var(--physical); }
 .banner.UNKNOWN { background: var(--unknown-soft); border-left-color: var(--unknown); } .banner.UNKNOWN h1 { color: var(--unknown); }
 .banner.IT { background: var(--it-soft); border-left-color: var(--it); } .banner.IT h1 { color: var(--it); }
+.banner.HUMAN { background: var(--human-soft); border-left-color: var(--human); } .banner.HUMAN h1 { color: var(--human); }
 /* confidence: how many independent families of evidence agree (detector.py, _grade) */
 .conf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; font-size: 14px; }
 .conf .lvl { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; padding: 2px 10px 2px 8px;
@@ -102,6 +104,9 @@ dl.read dd { margin: 0; text-align: right; }
 .pill.on { background: var(--ok-soft); color: var(--ok); }
 .pill.warn { background: var(--fault-soft); color: var(--fault); }
 .pill.bad { background: var(--attack-soft); color: var(--attack); }
+.alarm-row { padding: 6px 0; border-top: 1px solid var(--line); }
+.alarm-row .num { display: inline-block; min-width: 76px; color: var(--muted); }
+#alarm-rate { margin: 4px 0 6px; }
 #spark { width: 100%; height: 40px; display: block; margin: 8px 0 2px; }
 
 /* incidents */
@@ -118,6 +123,7 @@ dl.read dd { margin: 0; text-align: right; }
 .inc .lab { font-size: 12px; letter-spacing: .06em; font-weight: 700; margin-right: 6px; }
 .inc.FAULT .lab { color: var(--fault); } .inc.ATTACK .lab { color: var(--attack); } .inc.PHYSICAL .lab { color: var(--physical); }
 .inc.UNKNOWN .lab { color: var(--unknown); } .inc.IT .lab { color: var(--it); }
+.inc.HUMAN { border-left-color: var(--human); } .inc.HUMAN .lab { color: var(--human); }
 .inc .meta { font-size: 12.5px; color: var(--muted); grid-column: 1 / -1; }
 .st { font-size: 12px; padding: 1px 9px; border-radius: 999px; align-self: start; white-space: nowrap; }
 .st.new { background: var(--attack-soft); color: var(--attack); } .st.acknowledged { background: var(--fault-soft); color: var(--fault); }
@@ -239,6 +245,9 @@ footer a { color: var(--ink-2); }
           <button type="button" data-f="all" aria-pressed="false">All</button></span></span>
       </h2>
       <div id="incidents"><div class="empty">No incidents yet.</div></div>
+      <h2 style="margin-top:14px">Alarm list (triage) <span class="grow muted small">the operator's own alarms, each labelled</span></h2>
+      <div class="small" id="alarm-rate"></div>
+      <div id="alarm-list"><div class="empty">No alarms yet.</div></div>
     </section>
 
     <div style="display:grid;gap:14px">
@@ -288,9 +297,11 @@ const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage off: fine */ } },
 };
-const COLORS = {FAULT: "#e6a54a", ATTACK: "#f2658a", PHYSICAL: "#c38df0", UNKNOWN: "#a598ec", IT: "#6cc3c9"};
+const COLORS = {FAULT: "#e6a54a", ATTACK: "#f2658a", PHYSICAL: "#c38df0", UNKNOWN: "#a598ec", IT: "#6cc3c9",
+                HUMAN: "#7fb2f0"};
 const WORDS = {
   FAULT: "Equipment fault: send a technician",
+  HUMAN: "Likely human error: check with the crew on site",
   ATTACK: "Cyberattack: call the incident team",
   PHYSICAL: "Physical incident: send site security",
   UNKNOWN: "Unexplained: check in the field",
@@ -376,8 +387,25 @@ function render() {
   drawSpark();
   renderLab(s);
   renderDemo(s);
+  renderAlarmList(s);
   const h = s.headline;
   document.title = (h ? `${h.label} · ` : "") + "Fault or Attack · Control room";
+}
+
+// Alarm triage (alarm management): each of the operator's own screen alarms with the detector's label beside it.
+const TRIAGE_CLASS = {"Explained": "on", "Nuisance: chattering": "warn", "Nuisance: fleeting": "warn",
+                      "Unexplained": "bad", "Cleared": ""};
+function renderAlarmList(s) {
+  const a = s.alarm_list;
+  if (!a) return;
+  const r = a.rate;
+  setOnce($("alarm-rate"), `<span class="pill ${r.status === "flood" ? "bad" : r.status === "high" ? "warn" : "on"}">${esc(r.text)}</span>`);
+  if (!a.rows.length) { setOnce($("alarm-list"), '<div class="empty">No alarms yet.</div>'); return; }
+  setOnce($("alarm-list"), a.rows.map((row) => `<div class="alarm-row">
+      <span class="num small">${row.first}${row.count > 1 ? `–${row.last}` : ""}</span>
+      <b>${esc(row.text)}</b>${row.count > 1 ? ` <span class="muted small">×${row.count}</span>` : ""}${row.active ? ' <span class="pill">active</span>' : ""}
+      <span class="pill ${TRIAGE_CLASS[row.triage] ?? ""}">${esc(row.triage)}</span>
+      <div class="muted small">${esc(row.reason)}</div></div>`).join(""));
 }
 
 // Replace an element's HTML only when it changes. The page redraws every second; recreating a button that often
@@ -570,6 +598,8 @@ function renderIncidents() {
         <p><span class="k">What to do</span>${esc(i.action)}</p>
         <p><span class="k">Playbook</span>${esc(i.playbook)}${i.mitre ? `<br><span class="k" style="margin-top:6px">MITRE ATT&amp;CK for ICS</span>${esc(i.mitre)}` : ""}</p>
         <ul class="hist">${i.history.map((h) => `<li>${fmtTime(h.time)} <span class="who">${esc(h.who)}</span>: ${esc(h.what)}${h.note && h.who !== "detector" ? ` – “${esc(h.note)}”` : ""}</li>`).join("")}</ul>
+        <p><a class="btn" href="api/incidents/${i.id}/soe.csv" download>Download sequence of events (CSV)</a>
+          <span class="muted small">every state change around this incident, for the engineers' root-cause analysis</span></p>
         ${i.status === "resolved" ? "" : `
         <textarea placeholder="Note (what you checked, who you called)…" aria-label="Note for incident ${i.id}"></textarea>
         <div class="row">
@@ -582,7 +612,8 @@ function renderIncidents() {
   }).join("");
 }
 function defaultOutcome(label) {
-  return {ATTACK: "Confirmed attack", FAULT: "Confirmed fault", PHYSICAL: "Confirmed physical incident"}[label] || "Other";
+  return {ATTACK: "Confirmed attack", FAULT: "Confirmed fault", PHYSICAL: "Confirmed physical incident",
+          HUMAN: "Human error"}[label] || "Other";
 }
 
 function who() {
