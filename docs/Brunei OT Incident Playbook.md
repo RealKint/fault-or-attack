@@ -1,6 +1,6 @@
 # Brunei OT Incident Playbook
 
-Snapshot of 24 November 2026. The working copy is a Claude Doc; re-export this file after changing it there.
+Snapshot of 10 December 2026. The working copy is a Claude Doc; re-export this file after changing it there.
 
 One page for a Brunei oil and gas control room: when a strange reading becomes a cyber incident, whether to isolate or keep running, how to restore safely, and who to tell. It is the next-step roadmap for Fault or Attack (Hibiscus LEAP 2026, Day 5).
 
@@ -64,8 +64,20 @@ A cyber incident is an act "without lawful authority" (Cybersecurity Act, Cap. 2
 | **The Director named in the 2008 Regulations** | Oil reaching the sea | Prevention of Pollution of the Sea (Reporting of Pollution Incidents) Regulations 2008 |
 | **Petroleum Authority (asset integrity)** | A safety-critical equipment deviation, such as the overfill trip bypassed or failed | Close it out by its deadline and report asset integrity status at the agreed frequency (Directive No. 01/2021) |
 | **SHENA (major hazards)** | A loss of containment or major-hazard event at a site with a safety case | Follow the safety case under the WSH (Control of Major Accident Hazards) Regulations, and its reporting procedure |
+| **The environmental regulator** | Oil or product on land, for example an overfill that escapes the bund | Environmental Protection and Management Order, 2016, which covers pollution of air, water and land. The exact reporting provision for a spill was not found: check the Order |
 
 Open question: the exact deadline under s16 is set by regulation and was not found in any public document.
+
+## 5. Rules for putting the detector on a real site
+
+These do not change what the control room does in an incident. They decide how Fault or Attack may be built, tested and connected.
+
+| Rule | Why it matters | What we do |
+| --- | --- | --- |
+| **Hazardous areas** (IEC 60079 equipment, certified through IECEx) | Around tanks the air can hold flammable vapour, and a spark from an ESP32, a sensor or a relay could ignite it. We did not find Brunei's own rule; PETRONAS in Malaysia works to the 60079 series | The tabletop rig is a lab model only. On a site, use certified instruments, or read the plant's existing ones without adding electronics in the zone |
+| **Personal Data Protection Order, 2025** (most parts in force from 1 January 2026, per secondary sources) | The console's audit log stores operator names, and the detector uses door, badge and CCTV events | Treat the logs as personal data under the site's data protection policy. An exception for employees acting in their job may apply: check AITI's guidance before relying on it, especially for CCTV |
+| **Computer Misuse Act, Chapter 194** | Unauthorised access to a computer is an offence, with higher penalties for protected computers: up to B$100,000 and 20 years | Our attack tools only reach this laptop (the Modbus attacker refuses any address outside it). Never test against a real plant or company system without written permission |
+| **Management of change** (good practice under the site's safety case; no specific rule verified) | Adding any device to a control network changes the plant | Connect only through the site's change process, and prefer passive, read-only connections |
 
 ## Sources
 
@@ -80,3 +92,7 @@ Open question: the exact deadline under s16 is set by regulation and was not fou
 - Brunei [Workplace Safety and Health Order, 2009](https://lpr.adb.org/sites/default/files/resource/%5Bnid%5D/brunei-darussalam-workplace-safety-and-health-order-2009-english.pdf) and its Control of Major Accident Hazards Regulations (2013, 2017)
 - Havtil (Norwegian Ocean Industry Authority), *Safety and Responsibility: Understanding the Norwegian Regime* (2024): safety versus security, Petroleum Act section 9-3
 - [Independent Review of the Security of Critical Infrastructure Act 2018, final report](https://www.homeaffairs.gov.au) (Australia, February 2026): report once, all-hazards; [White & Case summary](https://www.whitecase.com/insight-alert/review-soci-act) (July 2026)
+- Brunei [Personal Data Protection Order, 2025](https://pdp.aiti.gov.bn/) (AITI); commencement date from [DLA Piper](https://www.dlapiperdataprotection.com/index.html?c=BN&t=law)
+- Brunei [Computer Misuse Act, Chapter 194](https://sherloc.unodc.org/cld/uploads/res/document/computer-misuse-act_html/Brunei_Computer_Misuse.pdf) (UNODC copy): s3 unauthorised access, penalties for protected computers
+- Brunei [Environmental Protection and Management Order](https://faolex.fao.org/docs/pdf/bru162820.pdf) (FAOLEX)
+- [IECEx: about the scheme](https://iecex.com/information/about-iecex); [PETRONAS hazardous-area standards, IECEx conference 2014](https://www.iecex.com/archive/malaysia/docs/D1P5_IECExConf2014_Tiong%20Kung%20Sing.pdf)
