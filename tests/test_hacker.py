@@ -54,8 +54,8 @@ class HackerVsModbusTests(unittest.TestCase):
 
     def test_probe_finds_the_plc_and_decoy(self):
         found = hacker.probe("127.0.0.1", self.say, modbus_port=self.port, decoy_port=self.decoy_port,
-                             rig_port=1)   # port 1 for the rig: nothing there
-        self.assertEqual((found["modbus"], found["decoy"], found["rig"]), (True, True, False))
+                             rig_port=1, opcua_port=1)   # port 1 for the rig and DCS: nothing there
+        self.assertEqual((found["modbus"], found["decoy"], found["dcs"], found["rig"]), (True, True, False, False))
 
     def test_read_plc_needs_no_login(self):
         lines = []
@@ -80,6 +80,79 @@ class HackerVsModbusTests(unittest.TestCase):
                     modbus_port=self.port, decoy_port=self.decoy_port, rig_port=1)
         self.assertTrue(any("no password" in x for x in out))
         self.assertTrue(any("Bye" in x for x in out))
+
+    def test_dcs_action_with_no_dcs_is_a_message_not_a_crash(self):
+        out = []
+        answers = iter(["9", "0"])          # force the pump through a DCS that is not running, then quit
+        hacker.menu("127.0.0.1", say=out.append, ask=lambda _: next(answers),
+                    modbus_port=self.port, decoy_port=self.decoy_port, rig_port=1, opcua_port=1)
+        self.assertTrue(any("That didn't work" in x for x in out), out)
+
+
+try:
+    import asyncua  # noqa: F401
+    HAVE_ASYNCUA = True
+except ImportError:
+    HAVE_ASYNCUA = False
+
+
+@unittest.skipUnless(HAVE_ASYNCUA, "needs the optional asyncua library")
+class HackerVsDcsTests(unittest.TestCase):
+    """The hacker menu against the simulated DCS, with the console's read-only OPC UA reader watching."""
+
+    def setUp(self):
+        import socket
+        from fault_or_attack.opcua.dcs import SimDcs
+        from fault_or_attack.opcua.reader import OpcUaSource
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        self.cfg = Config()
+        self.dcs = SimDcs(self.cfg, port=self.port, autostep=False, echo=False)
+        self.addCleanup(self.dcs.close)
+        self.dcs.step()
+        self.reader = OpcUaSource(self.cfg, self.dcs.url, interval=0, record_dir=None, echo=False)
+        self.addCleanup(self.reader.close)
+        self.det = FaultOrAttackDetector(self.cfg)
+        self.step(WARMUP)
+
+    def step(self, n):
+        out = []
+        for _ in range(n):
+            self.dcs.step()
+            out.append(self.det.observe(self.reader.next()))
+        return out
+
+    def test_probe_finds_the_dcs(self):
+        found = hacker.probe("127.0.0.1", lambda _: None, modbus_port=1, decoy_port=1, rig_port=1,
+                             opcua_port=self.port)
+        self.assertTrue(found["dcs"])
+        self.assertFalse(found["modbus"])
+
+    def test_menu_reads_the_dcs_tags_with_no_login(self):
+        out = []
+        answers = iter(["3", "0"])
+        hacker.menu("127.0.0.1", say=out.append, ask=lambda _: next(answers), modbus_port=1, rig_port=1,
+                    opcua_port=self.port)
+        self.assertTrue(any("T101.LIT101.PV" in x for x in out), out)
+        self.assertTrue(any("no username or password" in x for x in out))
+
+    def test_forcing_the_pump_through_the_dcs_is_an_attack(self):
+        for _ in range(300):                 # wait until the controller has the pump OFF
+            self.step(1)
+            if not self.dcs.last.pump_cmd and not self.dcs.last.pump_feedback:
+                break
+        hacker.do("dcs-pump-on", "127.0.0.1", lambda _: None, opcua_port=self.port)
+        verdicts = [v for v in self.step(30) if v]
+        hacker.do("dcs-pump-off", "127.0.0.1", lambda _: None, opcua_port=self.port)
+        self.assertIn(("ATTACK", "Unauthorised pump control"), {(v.label, v.culprit) for v in verdicts})
+        self.assertTrue(any("wrote T101.P101.FORCE = True" in e for e in self.dcs.events))
+        self.dcs.step()
+        self.assertFalse(self.dcs.sim.forced, "menu 10 should release the pump")
+
+    def test_dcs_attack_refuses_public_targets(self):
+        with self.assertRaises(ValueError):
+            hacker.do("dcs-pump-on", "8.8.8.8", lambda _: None)
 
 
 class HackerVsRigTests(unittest.TestCase):

@@ -123,7 +123,8 @@ def main(argv: list[str] | None = None) -> None:
     hkg.add_argument("--hacker", nargs="?", const="127.0.0.1", metavar="IP",
                      help="open the hacker menu against a control laptop at IP (default 127.0.0.1, this laptop)")
     hkg.add_argument("--do", dest="hacker_do",
-                     choices=("probe", "read", "pump-on", "pump-off", "overfill", "reset-fill", "flood", "spoof",
+                     choices=("probe", "read", "pump-on", "pump-off", "overfill", "reset-fill", "flood",
+                              "dcs-read", "dcs-pump-on", "dcs-pump-off", "dcs-overfill", "dcs-reset-fill", "spoof",
                               "auto"),
                      help="with --hacker: run one action and exit instead of opening the menu")
     hkg.add_argument("--level", type=float, default=98.0,
@@ -137,7 +138,8 @@ def main(argv: list[str] | None = None) -> None:
                           "on this laptop). With --opcua-attack: the DCS to attack")
     oug.add_argument("--opcua-host", default="127.0.0.1",
                      help="with --dcs: address to listen on (0.0.0.0 = reachable from your Wi-Fi; default this laptop)")
-    oug.add_argument("--opcua-port", type=int, default=4840, help="with --dcs: OPC UA port (default 4840)")
+    oug.add_argument("--opcua-port", type=int, default=4840,
+                     help="with --dcs or --hacker: OPC UA port (default 4840)")
     oug.add_argument("--opcua-tags", metavar="MAP",
                      help="with --admin --opcua: tag map for a real DCS, a .json file or "
                           "field=nodeid pairs, e.g. sensor=ns=3;s=TK101_LVL,pump_cmd=ns=3;s=TK101_P_CMD")
@@ -162,10 +164,11 @@ def main(argv: list[str] | None = None) -> None:
         try:
             if args.hacker_do:
                 hacker_do(args.hacker_do, args.hacker, modbus_port=args.modbus_port, rig_port=args.rig_port,
-                          level=args.level)
+                          level=args.level, opcua_port=args.opcua_port)
             else:
-                hacker_menu(args.hacker, modbus_port=args.modbus_port, rig_port=args.rig_port)
-        except (ValueError, OSError) as e:
+                hacker_menu(args.hacker, modbus_port=args.modbus_port, rig_port=args.rig_port,
+                            opcua_port=args.opcua_port)
+        except (ValueError, OSError, RuntimeError) as e:
             p.error(str(e))
         except KeyboardInterrupt:
             print("\nStopped.")

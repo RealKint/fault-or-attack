@@ -26,6 +26,19 @@ python "FAULT OR ATTACK.py" --admin --modbus --host 0.0.0.0 --password demo
 
 Open the console on the control laptop at `http://127.0.0.1:8800` and keep it on screen.
 
+**Or show the DCS path (OPC UA).** This is how a real terminal would be read: the plant runs on a DCS, and the
+console only reads it. Both laptops need `python -m pip install asyncua` once. On the control laptop, two terminals:
+
+```bash
+python "FAULT OR ATTACK.py" --dcs --opcua-host 0.0.0.0
+```
+```bash
+python "FAULT OR ATTACK.py" --admin --opcua
+```
+- `--dcs --opcua-host 0.0.0.0` runs the simulated DCS (port 4840) and lets the hacker laptop reach it.
+- `--admin --opcua` is the console reading the DCS, read-only. Wait about two minutes before attacking, so the
+  detector has learned normal running.
+
 ## Hacker laptop
 ```bash
 python "FAULT OR ATTACK.py" --hacker 192.168.1.50
@@ -34,33 +47,45 @@ Use the control laptop's address. A menu opens:
 
 ```
  1) Find the control systems (scan)      <- start here
- 2) Read the tank PLC                     (shows Modbus has no login)
- 3) Force the pump ON                     (control room goes ATTACK)
- 4) Release the pump
- 5) Overfill the tank (setpoint 98%)
- 6) Put the setpoint back
- 7) Flood the PLC (20 s)
- 8) Send a spoofed sensor reading         (needs --rig on the control laptop)
- 9) Run the whole attack demo
+ 2) Read the tank PLC (Modbus)            (shows Modbus has no login)
+ 3) Read the DCS tags (OPC UA)            (shows the DCS was set up with no login)
+ 4) Force the pump ON                     (Modbus: control room goes ATTACK)
+ 5) Release the pump
+ 6) Overfill the tank (setpoint 98%)
+ 7) Put the setpoint back
+ 8) Flood the PLC (20 s)
+ 9) Force the pump ON through the DCS     (OPC UA: control room goes ATTACK)
+10) Release the pump
+11) Overfill the tank through the DCS     (only an UNKNOWN warning: see below)
+12) Put the setpoint back
+13) Send a spoofed sensor reading         (needs --rig on the control laptop)
+14) Run the whole attack demo
  0) Quit
 ```
 
 One-shot form, if you would rather type a command than use the menu:
 ```bash
-python "FAULT OR ATTACK.py" --hacker 192.168.1.50 --do scan
+python "FAULT OR ATTACK.py" --hacker 192.168.1.50 --do probe
 python "FAULT OR ATTACK.py" --hacker 192.168.1.50 --do pump-on
+python "FAULT OR ATTACK.py" --hacker 192.168.1.50 --do dcs-pump-on
 ```
 
 ## Suggested script (about 3 minutes)
 1. **Scan (menu 1).** "The hacker just found the control system on the Wi-Fi."
-2. **Read the PLC (menu 2).** "No password. Modbus trusts anyone who can reach it." Show the live level.
-3. **Force the pump on (menu 3).** Turn to the control laptop: **ATTACK, Command injection**, with the BruCERT
+2. **Read the PLC (menu 2)**, or on the DCS path **read the DCS tags (menu 3).** "No password: it trusts anyone who
+   can reach it." Show the live level.
+3. **Force the pump on (menu 4, or menu 9 on the DCS path).** Turn to the control laptop: **ATTACK**, with the BruCERT
    steps and the MITRE technique. "The controller still thinks the pump is off. In a real tank this is an overfill."
-4. **Release the pump (menu 4)** so the tank recovers.
-5. If the rig is running, **spoof a reading (menu 8).** The console refuses it and raises ATTACK, because the
+4. **Release the pump (menu 5, or menu 10)** so the tank recovers.
+5. If the rig is running, **spoof a reading (menu 13).** The console refuses it and raises ATTACK, because the
    reading came from a machine that is not the trusted rig.
 6. Close on the safety point: the hardwired float switch on the pump's power is what actually stops the overfill;
    the detector's job is to tell the control room this is an attack, not a fault.
+
+On the DCS path, an overfill (menu 11) is only an early warning (UNKNOWN, "Unexplained alarm"): the controller obeys
+the new setpoint, so the physics looks normal, and a read-only reader cannot see who changed it. Use the forced
+pump (menu 9) for the ATTACK moment, and if asked, say seeing a setpoint change needs a network tap or the DCS's
+audit log.
 
 ## If the hacker laptop finds nothing
 - Both laptops on the same Wi-Fi? Some guest networks block device-to-device traffic; use a phone hotspot.
