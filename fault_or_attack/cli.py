@@ -130,6 +130,9 @@ def main(argv: list[str] | None = None) -> None:
     hkg.add_argument("--level", type=float, default=98.0,
                      help="with --hacker --do overfill/spoof: the fake level in %% (default 98)")
     oug = p.add_argument_group("OPC UA (how the detector reads a real DCS; needs: python -m pip install asyncua)")
+    oug.add_argument("--stage", action="store_true",
+                     help="the stage demo: simulated DCS + console + a step-by-step hacker menu (attack, turn on the "
+                          "defence, attack again) from ONE command, on one laptop. Uses --opcua-port and --port")
     oug.add_argument("--dcs", action="store_true",
                      help="run a simulated DCS: the tank published as OPC UA tags (add --fault/--attack for a scenario; "
                           "it starts at --inject-at, default 120 s)")
@@ -159,6 +162,16 @@ def main(argv: list[str] | None = None) -> None:
     if (args.secure or args.engineer_password) and not args.dcs:
         p.error("--secure and --engineer-password go with --dcs (they set up the DCS). The console and the attacker "
                 "only need --opcua-password to log in")
+    if args.stage:
+        from .opcua.stage import run_stage
+        try:
+            run_stage(realistic(Config()) if args.realistic else None, args.opcua_port, args.port)
+        except RuntimeError as e:
+            p.error(str(e))
+        except OSError as e:
+            p.error(f"cannot start the stage demo: {e} (is a console, DCS or another stage demo already running on "
+                    f"ports {args.port}, {args.opcua_port} or {args.opcua_port + 1}?)")
+        return
     if args.dcs:
         _dcs(p, args, argv)
         return

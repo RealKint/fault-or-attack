@@ -92,6 +92,14 @@ python "FAULT OR ATTACK.py" --hacker 192.168.1.50
 
 The hacker gets a menu: find the control system, read the PLC (no password needed), force the pump, overfill the tank, flood the PLC, and spoof a rig reading. The control room shows **ATTACK** as it happens. The attack tools refuse any target that is not this laptop or a private-LAN address, so they can never reach the internet; attack only your own control laptop. Full script and troubleshooting: `docs/two-laptop demo.md`. You can rehearse it all on one laptop with `python "FAULT OR ATTACK.py" --hacker` (targets 127.0.0.1).
 
+## Stage demo: one command
+
+```bash
+python "FAULT OR ATTACK.py" --stage
+```
+
+Starts the simulated DCS and the console together, opens the console in the browser, fast-forwards the detector's learning (about 15 s), then a numbered menu plays the story one key at a time: the hacker reads the DCS with no password, forces the pump (**ATTACK**), you turn on the defence (secure mode), the same attack is refused **and still reported** ("Blocked login attempt"), and a stolen console password can read but its write is refused and reported. After each step the terminal says what the console should now show. No passwords to type (a fresh random one each run), and it waits for the pump's off cycle before forcing it, so the stage never shows the stuck-relay look-alike. Needs asyncua (below). For two laptops, use the separate commands below and `docs/two-laptop demo.md`.
+
 ## Reading a DCS over OPC UA
 
 On a real terminal the detector would not sit on the tank's wires. It would read the tank's tags from the site's DCS (Distributed Control System), **read-only**, over OPC UA, the standard way to read live data from a DCS. The lab shows that path offline, in three terminals:

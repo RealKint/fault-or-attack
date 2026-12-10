@@ -131,6 +131,21 @@ class Engine:
             self.last_verdict = None
             self.last_verdict_tick = None
 
+    def replace_source(self, source) -> object:
+        """Read from a different data source from now on (the stage demo switches from the open DCS to the secured
+        one). Like reset_plant, the detector starts fresh and open incidents are marked as no longer seen. Returns
+        the old source, for the caller to close."""
+        with self.lock:
+            old, self.source = self.source, source
+            self.log.plant_restarted(self.clock)
+            self.detector = FaultOrAttackDetector(self.cfg)
+            self.detector_since = self.clock
+            self.recent.clear()
+            self.last_verdict = None
+            self.last_verdict_tick = None
+            self.finished = False
+            return old
+
     def start_demo(self, demo_id: str) -> dict:
         """One click on stage: finish whatever is running, give the audience a healthy tank, then run the demo."""
         with self.lock:

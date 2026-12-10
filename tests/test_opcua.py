@@ -374,6 +374,38 @@ class BlockedAttemptsReachTheConsoleTests(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_ASYNCUA, "needs the optional asyncua library")
+class StageDemoTests(unittest.TestCase):
+    """The --stage demo, driven step by step as a presenter would, without opening a browser."""
+
+    def test_the_whole_story(self):
+        from fault_or_attack.opcua.stage import Stage
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        out = []
+        base = free_port()
+        stage = Stage(Config(), opcua_port=base, console_port=0, fast=25, open_browser=False, say=out.append,
+                      cert_dir=Path(tmp.name))
+        self.addCleanup(stage.close)
+        stage.start()
+        self.assertIsNone(stage.engine.last_verdict, "the healthy plant raised an alarm while learning")
+
+        stage.step("2")                                    # force the pump on the open DCS
+        self.assertTrue(any("console now shows: ATTACK . Unauthorised pump control" in x for x in out), out)
+        stage.step("3")
+        stage.step("4")                                    # defence on
+        self.assertTrue(stage.secure)
+        stage.step("5")                                    # open attack again: refused and reported
+        self.assertTrue(any("REFUSED" in x for x in out))
+        self.assertTrue(any("Blocked login attempt on the DCS" in x for x in out), out)
+        stage.step("6")                                    # stolen console password: write refused and reported
+        self.assertTrue(any("write REFUSED" in x for x in out))
+        self.assertTrue(any("Blocked write attempt on the DCS" in x for x in out), out)
+        self.assertFalse(stage.dcs.sim.forced)
+        stage.step("7")                                    # back to the open DCS
+        self.assertFalse(stage.secure)
+
+
+@unittest.skipUnless(HAVE_ASYNCUA, "needs the optional asyncua library")
 class OpcUaAttackerSafetyTests(unittest.TestCase):
     def test_refuses_public_internet_targets(self):
         from fault_or_attack.opcua.attacker import run as attack

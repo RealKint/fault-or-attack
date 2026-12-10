@@ -72,6 +72,10 @@ Theme: **safety for oil and gas critical infrastructure**.
     totals; the reader turns them into per-second `blocked_logins` / `blocked_writes` Record fields).
     `detector._blocked_attempt` = UNKNOWN on its own (like the decoy), ATTACK "Disguised attack" with a fault-like
     symptom within `fusion_window`. Zero in the simulator, so all six evaluations were identical (10 Dec 2026).
+    `stage.py` (`--stage`): DCS + console + menu in one process. It runs the DCS in LOCKSTEP with the console
+    (`_Lockstep`): with two clocks, fast-forward made the reader repeat/skip seconds and the detector called the
+    healthy plant "False data injection". The reader also follows the DCS's `T101.CLOCK` tag so it never reads the
+    same second twice. Engine gained `replace_source()` (switch open -> secure DCS). Test: `StageDemoTests`.
     The reader sees the process, not the network: forced pump = ATTACK, but a raised setpoint is only UNKNOWN
     (README Known limits, `tests/test_opcua.py`). Added 10 Dec 2026; detector untouched, so results are unchanged.
 - Electrical fault `relay` (`scenarios.ELECTRICAL_SCENARIOS`, simple plant only, not in the headline
@@ -105,6 +109,7 @@ python "FAULT OR ATTACK.py" --modbus-attack scan   # second terminal: lab attack
 python "FAULT OR ATTACK.py" --admin --rig     # console judging the live runlinc rig (readings on port 8810)
 python "FAULT OR ATTACK.py" --fake-rig        # second terminal: simulated rig readings, no hardware needed
 python "FAULT OR ATTACK.py" --hacker 192.168.1.50   # hacker laptop: menu attacking the control laptop at that IP
+python "FAULT OR ATTACK.py" --stage                 # ONE-command stage demo: DCS + console + attack/defence menu
 python "FAULT OR ATTACK.py" --dcs                   # simulated DCS on OPC UA (needs: python -m pip install asyncua)
 python "FAULT OR ATTACK.py" --admin --opcua         # console reading the DCS over OPC UA, read-only
 python "FAULT OR ATTACK.py" --opcua-attack pump-on  # lab attack through the DCS (browse|pump-on|pump-off|overfill|reset-fill)

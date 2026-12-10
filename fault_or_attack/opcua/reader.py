@@ -31,7 +31,7 @@ from ..plant import Record
 from . import default_url, require
 from ._loop import LoopThread
 from .security import CERT_DIR, CONSOLE, explain, secure_client
-from .tags import COUNTER_FIELDS, check_tag_map, default_map
+from .tags import CLOCK_TAG, COUNTER_FIELDS, check_tag_map, default_map, node_id
 
 DEFAULT_RECORD_DIR = PROJECT_DIR / "opcua_logs"
 RETRY_EVERY = 3.0      # seconds between reconnection attempts
@@ -63,6 +63,8 @@ class OpcUaSource:
         self.connected = False
         self.last_row: dict | None = None
         self.counters: dict[str, int] = {}  # last running total of each security counter
+        self.clock_node = None              # the DCS's second counter, if it publishes one (ours does)
+        self.last_clock: int | None = None
         self.last_emit: float | None = None
         self.next_retry = 0.0
         self.tick = 0
@@ -106,10 +108,21 @@ class OpcUaSource:
             for f in missing:
                 self.event(f"tag {resolved[f]} ({f}) not found on the DCS: not used")
                 del nodes[f], resolved[f]
+            # Our DCS publishes its second counter. Following it means every DCS second is read exactly once,
+            # never twice (two separate clocks drift; a repeated reading makes the water balance jump).
+            clock = None
+            try:
+                ns = await client.get_namespace_index(node_id(CLOCK_TAG)[4:].partition(";")[0])
+                clock = client.get_node(f"ns={ns};s={CLOCK_TAG}")
+                if not (await client.read_attributes([clock]))[0].StatusCode.is_good():
+                    clock = None
+            except Exception:
+                clock = None
         except BaseException:
             await client.disconnect()
             raise
         self.client, self.nodes, self.resolved, self.connected = client, nodes, resolved, True
+        self.clock_node = clock
         how = f"encrypted, logged in as {self.user!r}" if self.password else "no security"
         self.event(f"connected to {self.url} ({how}), reading {len(nodes)} tags, read-only")
 
@@ -144,6 +157,7 @@ class OpcUaSource:
             if not self.connected:
                 return None
         try:
+            self._wait_for_new_second()
             values = self.loop.run(self.client.read_attributes(list(self.nodes.values())), timeout=self.timeout)
         except Exception as e:
             self.event(f"lost the DCS ({e or type(e).__name__}): the control room hears nothing until it is back")
@@ -160,6 +174,19 @@ class OpcUaSource:
                 continue
             row[field] = bool(v) if field in BOOL_FIELDS else int(v) if field in INT_FIELDS else float(v)
         return row
+
+    def _wait_for_new_second(self, limit: float = 1.5) -> None:
+        """If the DCS publishes its clock, wait (briefly) until it has moved on since the last reading."""
+        if self.clock_node is None:
+            return
+        end = time.monotonic() + limit
+        while True:
+            dv = self.loop.run(self.client.read_attributes([self.clock_node]), timeout=self.timeout)[0]
+            now = dv.Value.Value if dv.StatusCode.is_good() and dv.Value is not None else None
+            if now is None or now != self.last_clock or time.monotonic() >= end:
+                self.last_clock = now
+                return
+            time.sleep(0.05)
 
     def _per_second(self, field: str, total: int) -> int:
         """A running total from the DCS -> how many happened since the last reading. The first reading only sets the

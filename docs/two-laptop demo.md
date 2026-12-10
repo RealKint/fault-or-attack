@@ -1,5 +1,9 @@
 # Two-laptop demo: control system vs hacker
 
+> **Only one laptop, or short on time?** `python "FAULT OR ATTACK.py" --stage` runs the whole DCS story (attack,
+> defence, attack again) from one command with a step-by-step menu. Use this page when you want a real second laptop
+> as the hacker.
+
 One laptop is the **control room**. The other is the **hacker**. They sit on the same Wi-Fi, and the audience
 watches the hacker attack a control system it has no password for, while the control room turns red and names it.
 
