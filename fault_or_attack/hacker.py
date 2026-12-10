@@ -138,10 +138,14 @@ def flood(host: str, port: int, seconds: float = 20.0, say=print) -> None:
     _flood(host, port, _source_for(host), seconds, say)
 
 
-def dcs(action: str, host: str, opcua_port: int = OPCUA_PORT, level: float = 98.0, say=print) -> None:
-    """An attack through the DCS over OPC UA (see opcua/attacker.py): read its tags, force the pump, overfill."""
+def dcs(action: str, host: str, opcua_port: int = OPCUA_PORT, level: float = 98.0, say=print,
+        password: str | None = None) -> bool:
+    """An attack through the DCS over OPC UA (see opcua/attacker.py): read its tags, force the pump, overfill.
+    Against a secured DCS it is refused (returns False). `password`: a stolen console password, to show that even
+    then the account can only read."""
     from .opcua.attacker import run
-    run(DCS_ACTIONS.get(action, action), default_url(host, opcua_port), level=level, say=say)
+    return run(DCS_ACTIONS.get(action, action), default_url(host, opcua_port), level=level, say=say,
+               password=password)
 
 
 def spoof_rig(host: str, level: float = 20.0, rig_port: int = RIG_PORT, say=print) -> None:
@@ -189,7 +193,8 @@ def auto_demo(host: str, say=print, modbus_port: int = MODBUS_PORT, rig_port: in
 
 
 def do(action: str, host: str, say=print, modbus_port: int = MODBUS_PORT, decoy_port: int | None = None,
-       rig_port: int = RIG_PORT, level: float = 98.0, seconds: float = 20.0, opcua_port: int = OPCUA_PORT) -> None:
+       rig_port: int = RIG_PORT, level: float = 98.0, seconds: float = 20.0, opcua_port: int = OPCUA_PORT,
+       opcua_password: str | None = None) -> None:
     """Run one action and return. Used by the menu, by --hacker ... --do, and by the tests."""
     _check(host)
     if decoy_port is None:
@@ -197,7 +202,7 @@ def do(action: str, host: str, say=print, modbus_port: int = MODBUS_PORT, decoy_
     if action == "probe":
         probe(host, say, modbus_port, decoy_port, rig_port, opcua_port)
     elif action in DCS_ACTIONS:
-        dcs(action, host, opcua_port, level, say)
+        dcs(action, host, opcua_port, level, say, opcua_password)
     elif action == "read":
         read_plc(host, modbus_port, say)
     elif action == "pump-on":
@@ -255,7 +260,8 @@ _CHOICES = {"1": "probe", "2": "read", "3": "dcs-read", "4": "pump-on", "5": "pu
 
 
 def menu(host: str = "127.0.0.1", say=print, ask=input, modbus_port: int = MODBUS_PORT,
-         decoy_port: int | None = None, rig_port: int = RIG_PORT, opcua_port: int = OPCUA_PORT) -> None:
+         decoy_port: int | None = None, rig_port: int = RIG_PORT, opcua_port: int = OPCUA_PORT,
+         opcua_password: str | None = None) -> None:
     _check(host)
     if decoy_port is None:
         decoy_port = modbus_port + 1
@@ -275,6 +281,7 @@ def menu(host: str = "127.0.0.1", say=print, ask=input, modbus_port: int = MODBU
             say("  Pick a number from the menu.")
             continue
         try:
-            do(action, host, say, modbus_port, decoy_port, rig_port, opcua_port=opcua_port)
+            do(action, host, say, modbus_port, decoy_port, rig_port, opcua_port=opcua_port,
+               opcua_password=opcua_password)
         except (OSError, ValueError, RuntimeError) as e:
             say(f"  That didn't work: {e}")

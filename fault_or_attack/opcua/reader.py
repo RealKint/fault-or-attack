@@ -28,6 +28,7 @@ from ..config import PROJECT_DIR, Config
 from ..plant import Record
 from . import default_url, require
 from ._loop import LoopThread
+from .security import CERT_DIR, CONSOLE, explain, secure_client
 from .tags import check_tag_map, default_map
 
 DEFAULT_RECORD_DIR = PROJECT_DIR / "opcua_logs"
@@ -43,9 +44,13 @@ class OpcUaSource:
 
     def __init__(self, cfg: Config, url: str | None = None, tags: dict[str, str] | None = None,
                  interval: float = 1.0, timeout: float = 4.0, record_dir: Path | None = DEFAULT_RECORD_DIR,
-                 echo: bool = True):
+                 echo: bool = True, user: str | None = None, password: str | None = None,
+                 cert_dir: Path = CERT_DIR):
         require()
         self.cfg, self.url, self.interval, self.timeout, self.echo = cfg, url or default_url(), interval, timeout, echo
+        # A password means a secured DCS: log in over an encrypted connection (as the read-only console account).
+        self.user = (user or CONSOLE) if password else None
+        self.password, self.cert_dir = password, cert_dir
         self.tags = dict(tags or default_map())
         check_tag_map(self.tags)
         self.builder = RowBuilder(cfg)
@@ -78,7 +83,12 @@ class OpcUaSource:
     async def _connect(self) -> None:
         from asyncua import Client, ua
         client = Client(self.url, timeout=self.timeout)
-        await client.connect()
+        if self.password:
+            await secure_client(client, self.user, self.password, self.cert_dir)
+        try:
+            await client.connect()
+        except Exception as e:
+            raise ConnectionError(explain(e)) from e
         try:
             nodes, resolved = {}, {}
             for field, text in self.tags.items():
@@ -97,7 +107,8 @@ class OpcUaSource:
             await client.disconnect()
             raise
         self.client, self.nodes, self.resolved, self.connected = client, nodes, resolved, True
-        self.event(f"connected to {self.url}, reading {len(nodes)} tags, read-only")
+        how = f"encrypted, logged in as {self.user!r}" if self.password else "no security"
+        self.event(f"connected to {self.url} ({how}), reading {len(nodes)} tags, read-only")
 
     def _reconnect(self) -> None:
         old = self.client
@@ -170,9 +181,11 @@ class OpcUaSource:
                                     for n in VISIBLE_FIELDS])
 
     def describe(self) -> dict:
-        return {"kind": self.kind, "name": f"DCS over OPC UA, read-only ({self.url})", "lab": False,
+        secured = f", encrypted, as {self.user!r}" if self.password else ""
+        return {"kind": self.kind, "name": f"DCS over OPC UA, read-only ({self.url}{secured})", "lab": False,
                 "backup_sensor": "sensor_b" in self.nodes,
                 "opcua": {"url": self.url, "connected": self.connected, "tags": dict(self.resolved),
+                          "secure": bool(self.password),
                           "recording": str(self.record_path) if self.record_path else None,
                           "events": list(self.events)}}
 

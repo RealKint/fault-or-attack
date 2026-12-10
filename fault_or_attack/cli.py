@@ -145,14 +145,28 @@ def main(argv: list[str] | None = None) -> None:
                           "field=nodeid pairs, e.g. sensor=ns=3;s=TK101_LVL,pump_cmd=ns=3;s=TK101_P_CMD")
     oug.add_argument("--opcua-attack", choices=("browse", "pump-on", "pump-off", "overfill", "reset-fill"),
                      help="lab-only attack on the simulated DCS (run it in another terminal)")
+    oug.add_argument("--secure", action="store_true",
+                     help="with --dcs: the defence. Encrypted connections only, no anonymous login, a read-only "
+                          "'console' account (needs --opcua-password) and an optional 'engineer' account")
+    oug.add_argument("--opcua-password", metavar="PASSWORD",
+                     help="the 'console' account's password. With --dcs --secure: sets it. With --admin --opcua: "
+                          "log in to a secured DCS. With --opcua-attack/--hacker: play a hacker who stole it")
+    oug.add_argument("--opcua-user", default="console",
+                     help="with --admin --opcua or --opcua-attack: account to log in as (default console)")
+    oug.add_argument("--engineer-password", metavar="PASSWORD",
+                     help="with --dcs --secure: password of the 'engineer' account, the only one that may write")
     args = p.parse_args(argv)
+    if (args.secure or args.engineer_password) and not args.dcs:
+        p.error("--secure and --engineer-password go with --dcs (they set up the DCS). The console and the attacker "
+                "only need --opcua-password to log in")
     if args.dcs:
         _dcs(p, args, argv)
         return
     if args.opcua_attack:
         from .opcua.attacker import run as opcua_attack
         try:
-            opcua_attack(args.opcua_attack, args.opcua or None, level=args.level)
+            opcua_attack(args.opcua_attack, args.opcua or None, level=args.level, user=args.opcua_user,
+                         password=args.opcua_password)
         except (ValueError, ConnectionError, RuntimeError) as e:
             p.error(str(e))
         return
@@ -164,10 +178,10 @@ def main(argv: list[str] | None = None) -> None:
         try:
             if args.hacker_do:
                 hacker_do(args.hacker_do, args.hacker, modbus_port=args.modbus_port, rig_port=args.rig_port,
-                          level=args.level, opcua_port=args.opcua_port)
+                          level=args.level, opcua_port=args.opcua_port, opcua_password=args.opcua_password)
             else:
                 hacker_menu(args.hacker, modbus_port=args.modbus_port, rig_port=args.rig_port,
-                            opcua_port=args.opcua_port)
+                            opcua_port=args.opcua_port, opcua_password=args.opcua_password)
         except (ValueError, OSError, RuntimeError) as e:
             p.error(str(e))
         except KeyboardInterrupt:
@@ -360,7 +374,8 @@ def _admin(p: argparse.ArgumentParser, args: argparse.Namespace, argv: list[str]
                            "record_dir": None if args.no_log else PROJECT_DIR / "rig_logs"},
                        opcua=None if args.opcua is None else {
                            "url": args.opcua or None, "tags": parse_tag_map(args.opcua_tags),
-                           "record_dir": None if args.no_log else PROJECT_DIR / "opcua_logs"})
+                           "record_dir": None if args.no_log else PROJECT_DIR / "opcua_logs",
+                           "user": args.opcua_user, "password": args.opcua_password})
     except (ConnectionError, RuntimeError) as e:
         p.error(str(e))
     except OSError as e:
@@ -386,8 +401,9 @@ def _dcs(p: argparse.ArgumentParser, args: argparse.Namespace, argv: list[str] |
     inject_at = args.inject_at if any(a == "--inject-at" or a.startswith("--inject-at=") for a in given) else 120
     try:
         serve_dcs(replace(cfg, inject_at=inject_at), args.opcua_host, args.opcua_port, args.fault or args.attack,
-                  args.mode, backup=not args.no_backup, seed=args.seed)
-    except RuntimeError as e:
+                  args.mode, backup=not args.no_backup, seed=args.seed, secure=args.secure,
+                  console_password=args.opcua_password, engineer_password=args.engineer_password)
+    except (RuntimeError, ValueError) as e:
         p.error(str(e))
     except OSError as e:
         p.error(f"cannot start the DCS on port {args.opcua_port}: {e} (is it already running?)")

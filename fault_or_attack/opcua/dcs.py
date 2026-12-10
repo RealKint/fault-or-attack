@@ -13,6 +13,9 @@ who reaches it can read every tag and write the two writable ones:
     T101.P101.FORCE   pump hand override: ON runs the pump whatever the controller says
     T101.LIC101.SP    level setpoint / pump stops above this level, in %
 That is the weakness --opcua-attack shows. The DCS logs every write with the address it came from.
+
+--secure turns on the defence (see security.py): encryption only, no anonymous login, and a read-only console
+account. The same attack is then refused.
 """
 
 from __future__ import annotations
@@ -23,11 +26,14 @@ import time
 from collections import deque
 from dataclasses import replace
 
+from pathlib import Path
+
 from ..admin.sources import NEVER
 from ..config import Config
 from ..plant import Record, TankSimulator
 from . import DEFAULT_PATH, DEFAULT_PORT, default_url, require
 from ._loop import LoopThread
+from .security import CERT_DIR
 from .tags import CLOCK_TAG, FILL_TAG, FORCE_TAG, NAMESPACE, PROCESS_TAGS, TANK
 
 
@@ -36,8 +42,14 @@ class SimDcs:
 
     def __init__(self, cfg: Config, host: str = "127.0.0.1", port: int = DEFAULT_PORT, scenario: str | None = None,
                  mode: str = "permanent", backup: bool = True, seed: int = 1, known_hosts: tuple[str, ...] = (),
-                 interval: float = 1.0, autostep: bool = True, echo: bool = True):
+                 interval: float = 1.0, autostep: bool = True, echo: bool = True, secure: bool = False,
+                 console_password: str | None = None, engineer_password: str | None = None,
+                 cert_dir: Path = CERT_DIR):
         require()
+        if secure and not console_password:
+            raise ValueError("--secure needs a password for the console account: add --opcua-password")
+        self.secure, self.cert_dir = secure, cert_dir
+        self.console_password, self.engineer_password = console_password, engineer_password
         self.cfg = replace(cfg, ticks=NEVER + 1, inject_at=cfg.inject_at if scenario else NEVER)
         self.sim = TankSimulator(self.cfg, scenario, mode, backup, seed)
         self.scenario = scenario
@@ -70,7 +82,15 @@ class SimDcs:
         await server.init()
         server.set_endpoint(f"opc.tcp://{self.host}:{self.port}{DEFAULT_PATH}")
         server.set_server_name("Fault or Attack simulated DCS")
-        server.set_security_policy([ua.SecurityPolicyType.NoSecurity])
+        if self.secure:
+            from .security import secure_server
+            await secure_server(
+                server, self.cert_dir, self.console_password, self.engineer_password,
+                on_refused=lambda user: self.event(f"login REFUSED for user {user or '(none)'!r}"),
+                on_refused_write=lambda user, tags: self.event(
+                    f"user {user!r} tried to write {', '.join(tags)}: REFUSED (read-only account)"))
+        else:
+            server.set_security_policy([ua.SecurityPolicyType.NoSecurity])
         idx = await server.register_namespace(NAMESPACE)
         self._watch_sessions(server)
         tank = await server.nodes.objects.add_object(ua.NodeId(TANK, idx), TANK)
@@ -101,8 +121,15 @@ class SimDcs:
                 write = session.write
 
                 async def logged_write(params):
-                    self._on_write(peer, params)
-                    return await write(params)
+                    user = getattr(getattr(session, "user", None), "name", None)
+                    who = f"{peer} ({user})" if user else peer
+                    try:
+                        results = await write(params)
+                    except Exception as e:
+                        self._on_write(who, params, None, e, user)
+                        raise
+                    self._on_write(who, params, results, user=user)
+                    return results
 
                 session.write = logged_write
             return session
@@ -122,14 +149,24 @@ class SimDcs:
             new = peer not in self.peers_seen
             self.peers_seen.add(peer)
         if new:
-            self.event(f"{peer} opened an OPC UA session (no login needed)")
+            self.event(f"{peer} opened an OPC UA session" + (" (must log in)" if self.secure else " (no login needed)"))
 
-    def _on_write(self, peer: str, params) -> None:
-        for wv in params.NodesToWrite:
+    def _on_write(self, who: str, params, results=None, error: Exception | None = None,
+                  user: str | None = None) -> None:
+        peer = who.split(" ")[0]
+        for i, wv in enumerate(params.NodesToWrite):
             tag = wv.NodeId.Identifier
             value = wv.Value.Value.Value if wv.Value is not None and wv.Value.Value is not None else None
-            flag = "" if peer in self.known_hosts else "   <- not an engineering workstation"
-            self.event(f"{peer} wrote {tag} = {value}{flag}")
+            status = results[i] if results is not None and i < len(results) else None
+            if error is not None or (status is not None and not status.is_good()):
+                why = error or status.name
+                self.event(f"{who} tried to write {tag} = {value}: REFUSED ({why})")
+                continue
+            if user == "engineer":
+                flag = "   (engineer account: check there is a work order)"
+            else:
+                flag = "" if peer in self.known_hosts else "   <- not an engineering workstation"
+            self.event(f"{who} wrote {tag} = {value}{flag}")
 
     # --- the plant -----------------------------------------------------------------
     def _own_fill(self) -> float:
@@ -198,18 +235,29 @@ class SimDcs:
 
 
 def serve_dcs(cfg: Config, host: str = "127.0.0.1", port: int = DEFAULT_PORT, scenario: str | None = None,
-              mode: str = "permanent", backup: bool = True, seed: int = 1, say=print) -> None:
+              mode: str = "permanent", backup: bool = True, seed: int = 1, say=print, secure: bool = False,
+              console_password: str | None = None, engineer_password: str | None = None) -> None:
     """Run the simulated DCS until Ctrl+C, printing a status line every 10 seconds."""
-    dcs = SimDcs(cfg, host, port, scenario, mode, backup, seed)
+    dcs = SimDcs(cfg, host, port, scenario, mode, backup, seed, secure=secure, console_password=console_password,
+                 engineer_password=engineer_password)
     say(f"Simulated DCS on OPC UA: {dcs.url}")
     if host in ("0.0.0.0", ""):
         from ..rig import lan_addresses
         say(f"  from another laptop: {', '.join(default_url(a, port) for a in lan_addresses())}")
-    say("  security: none, anonymous login (like many DCS installs; that is the weakness the lab attack shows)")
+    if secure:
+        say("  security: ON. Encrypted connections only (Basic256Sha256), no anonymous login.")
+        say("            accounts: 'console' (read only)" + (", 'engineer' (read and write)" if engineer_password
+                                                             else "; no engineer password, so nobody can write"))
+        say(f"            certificate: {dcs.cert_dir}")
+        say('  read it:  python "FAULT OR ATTACK.py" --admin --opcua --opcua-password <console password>')
+        say('  attack:   python "FAULT OR ATTACK.py" --opcua-attack pump-on     (it will be refused)')
+    else:
+        say("  security: none, anonymous login (like many DCS installs; that is the weakness the lab attack shows)")
+        say("            add --secure --opcua-password <password> to turn the defence on")
+        say('  read it:  python "FAULT OR ATTACK.py" --admin --opcua            (second terminal)')
+        say('  attack:   python "FAULT OR ATTACK.py" --opcua-attack pump-on     (third terminal)')
     if scenario:
         say(f"  scenario: {scenario} ({mode}) from second {dcs.cfg.inject_at}")
-    say('  read it:  python "FAULT OR ATTACK.py" --admin --opcua            (second terminal)')
-    say('  attack:   python "FAULT OR ATTACK.py" --opcua-attack pump-on     (third terminal)')
     say("  Ctrl+C to stop.")
     try:
         while True:

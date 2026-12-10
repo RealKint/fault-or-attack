@@ -21,6 +21,9 @@ admin_logs/
 rig_logs/
 opcua_logs/
 
+# Lab OPC UA certificates and private keys (made on each laptop by --dcs --secure; never publish a private key)
+opcua_certs/
+
 # Hackathon organiser documents: kept on the laptop only, not published.
 # Named one by one, because docs/ also holds our own files that ARE published
 # (for example docs/Brunei OT Incident Playbook.md).

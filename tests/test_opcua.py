@@ -183,6 +183,101 @@ class OpcUaLabTests(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_ASYNCUA, "needs the optional asyncua library")
+class SecureModeTests(unittest.TestCase):
+    """--dcs --secure: the defence. Test-only passwords, certificates in a temporary folder."""
+
+    CONSOLE_PW = "test-console-pw-1"
+    ENGINEER_PW = "test-engineer-pw-1"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.certs = Path(cls.tmp.name)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        from fault_or_attack.opcua.dcs import SimDcs
+        self.cfg = Config()
+        self.dcs = SimDcs(self.cfg, port=free_port(), autostep=False, echo=False, secure=True,
+                          console_password=self.CONSOLE_PW, engineer_password=self.ENGINEER_PW, cert_dir=self.certs)
+        self.addCleanup(self.dcs.close)
+        self.dcs.step()
+
+    def attack(self, action, password=None, user=None):
+        from fault_or_attack.opcua.attacker import run
+        out = []
+        ok = run(action, self.dcs.url, say=out.append, user=user, password=password, cert_dir=self.certs)
+        return ok, out
+
+    def reader(self, password=CONSOLE_PW):
+        from fault_or_attack.opcua.reader import OpcUaSource
+        r = OpcUaSource(self.cfg, self.dcs.url, interval=0, record_dir=None, echo=False, password=password,
+                        cert_dir=self.certs)
+        self.addCleanup(r.close)
+        return r
+
+    def test_the_open_attack_is_refused(self):
+        for action in ("browse", "pump-on", "overfill"):
+            ok, out = self.attack(action)
+            self.assertFalse(ok, action)
+            self.assertTrue(any("REFUSED" in x for x in out), out)
+        self.dcs.step()
+        self.assertFalse(self.dcs.sim.forced)
+        self.assertFalse(any(" wrote " in e for e in self.dcs.events))
+
+    def test_a_stolen_console_password_can_read_but_not_write(self):
+        ok, out = self.attack("browse", password=self.CONSOLE_PW)
+        self.assertTrue(ok)
+        self.assertTrue(any("T101.LIT101.PV" in x for x in out))
+        ok, out = self.attack("pump-on", password=self.CONSOLE_PW)
+        self.assertFalse(ok)
+        self.assertTrue(any("write REFUSED" in x for x in out), out)
+        self.dcs.step()
+        self.assertFalse(self.dcs.sim.forced)
+        self.assertTrue(any("REFUSED (read-only account)" in e for e in self.dcs.events), list(self.dcs.events))
+
+    def test_a_wrong_password_is_refused_and_logged(self):
+        ok, out = self.attack("browse", password="not-the-password")
+        self.assertFalse(ok)
+        self.assertTrue(any("login REFUSED" in x for x in out), out)
+        self.assertTrue(any("login REFUSED" in e for e in self.dcs.events))
+
+    def test_the_engineer_account_may_write(self):
+        ok, _ = self.attack("pump-on", password=self.ENGINEER_PW, user="engineer")
+        self.assertTrue(ok)
+        self.dcs.step()
+        self.assertTrue(self.dcs.sim.forced)
+        self.assertTrue(any("(engineer) wrote T101.P101.FORCE" in e for e in self.dcs.events), list(self.dcs.events))
+
+    def test_the_console_reads_a_secured_dcs_and_stays_quiet(self):
+        r = self.reader()
+        det = FaultOrAttackDetector(self.cfg)
+        verdicts = []
+        for _ in range(WARMUP):
+            self.dcs.step()
+            rec = r.next()
+            v = det.observe(rec)
+            if v and v.label != "UNKNOWN":
+                verdicts.append(v)
+        self.assertEqual(verdicts, [])
+        self.assertAlmostEqual(rec.sensor, self.dcs.last.sensor, places=6)
+        self.assertTrue(r.describe()["opcua"]["secure"])
+
+    def test_the_console_without_the_password_cannot_connect(self):
+        with self.assertRaises(ConnectionError) as e:
+            self.reader(password=None)
+        self.assertIn("REFUSED", str(e.exception))
+
+    def test_secure_mode_needs_a_console_password(self):
+        from fault_or_attack.opcua.dcs import SimDcs
+        with self.assertRaises(ValueError):
+            SimDcs(self.cfg, port=free_port(), autostep=False, echo=False, secure=True, cert_dir=self.certs)
+
+
+@unittest.skipUnless(HAVE_ASYNCUA, "needs the optional asyncua library")
 class OpcUaAttackerSafetyTests(unittest.TestCase):
     def test_refuses_public_internet_targets(self):
         from fault_or_attack.opcua.attacker import run as attack

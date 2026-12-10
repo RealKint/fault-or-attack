@@ -63,7 +63,11 @@ Theme: **safety for oil and gas critical infrastructure**.
     `dcs.py` (`--dcs`: simulated DCS, port 4840, tank published as ISA-style tags such as `T101.LIT101.PV`, no
     security, logs every write with its address), `reader.py` (`--admin --opcua [URL]`: `OpcUaSource`, read-only,
     Bad status = no reading, reconnects, records to `opcua_logs/`; real DCS tag names via `--opcua-tags`),
-    `attacker.py` (`--opcua-attack browse|pump-on|pump-off|overfill|reset-fill`, loopback/private-LAN only).
+    `attacker.py` (`--opcua-attack browse|pump-on|pump-off|overfill|reset-fill`, loopback/private-LAN only;
+    returns False and prints REFUSED against a secure DCS), `security.py` (`--dcs --secure --opcua-password P
+    [--engineer-password E]`: Basic256Sha256 Sign&Encrypt only, no anonymous, `console` read-only, `engineer`
+    read/write; self-signed certs in `opcua_certs/`, git-ignored; clients log in with `--opcua-password`).
+    The hacker menu's DCS actions use the same attacker (`--opcua-password` = a stolen console password).
     The reader sees the process, not the network: forced pump = ATTACK, but a raised setpoint is only UNKNOWN
     (README Known limits, `tests/test_opcua.py`). Added 10 Dec 2026; detector untouched, so results are unchanged.
 - Electrical fault `relay` (`scenarios.ELECTRICAL_SCENARIOS`, simple plant only, not in the headline

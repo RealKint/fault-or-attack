@@ -35,6 +35,7 @@ def require() -> None:
     except ImportError as e:
         raise RuntimeError("OPC UA needs the asyncua library. Install it once with:  python -m pip install asyncua") \
             from e
-    # asyncua warns about the lab's no-security setup on every start; our own messages already say so.
+    # asyncua warns about the lab's no-security setup on every start, and logs every refused request as an error;
+    # the DCS's own event log already says both, more plainly.
     import logging
-    logging.getLogger("asyncua").setLevel(logging.ERROR)
+    logging.getLogger("asyncua").setLevel(logging.CRITICAL)

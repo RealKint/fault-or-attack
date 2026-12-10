@@ -107,6 +107,23 @@ python "FAULT OR ATTACK.py" --opcua-attack pump-on  # 3. lab attack: force the p
 - **The reader** (`--admin --opcua [URL]`) never writes. It reads every tag once a second, treats Bad quality as no reading, keeps reconnecting if the DCS goes silent, and records every second to `opcua_logs/` (replay with `--replay-csv`). For a real DCS, map our names to the site's tags with `--opcua-tags site.json` (or `sensor=ns=3;s=TK101_LVL,pump_cmd=...`).
 - **The attack** works because the lab DCS runs with no OPC UA security and anonymous login, as many field installs do. `--opcua-attack browse` reads every tag with no password; `pump-on` forces the pump and the console shows **ATTACK, Unauthorised pump control**; the DCS logs every write with the address it came from. OPC UA itself supports logins, signing and encryption: the weakness is the setup, not the protocol.
 
+**The defence: secure mode.** Start the DCS with `--secure` and the same attack is refused:
+
+```bash
+python "FAULT OR ATTACK.py" --dcs --secure --opcua-password CONSOLE_PW --engineer-password ENGINEER_PW
+python "FAULT OR ATTACK.py" --admin --opcua --opcua-password CONSOLE_PW      # the console logs in to read
+python "FAULT OR ATTACK.py" --opcua-attack pump-on                          # REFUSED
+python "FAULT OR ATTACK.py" --opcua-attack pump-on --opcua-password CONSOLE_PW   # a stolen password: write REFUSED
+```
+
+| Who | Open DCS | Secure DCS |
+|---|---|---|
+| Anyone on the network, no password | reads and writes everything | refused: encrypted connections with a login only |
+| Someone with the console password | (no accounts) | can read, cannot write: the console account is read-only |
+| The engineer account | (no accounts) | reads and writes; the DCS logs it as an engineer change |
+
+Secure mode means: only Basic256Sha256 Sign-and-Encrypt connections; no anonymous login; a read-only `console` account (all the detector needs) and an `engineer` account that may write. Leave out `--engineer-password` and nobody can write at all. Refused logins and refused writes are logged. The DCS makes its own certificate the first time, in `opcua_certs/` (git-ignored). It is lab-grade: passwords on the command line, and any client certificate is accepted; a real site would use its own accounts and a certificate trust list.
+
 ## The website
 
 `web/` is a static site with the story, two games (find the leaking pipe, then fault or attack?), the results and a topology map. Open `web/index.html` in a browser, or serve the folder:

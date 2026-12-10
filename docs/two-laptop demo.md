@@ -82,6 +82,19 @@ python "FAULT OR ATTACK.py" --hacker 192.168.1.50 --do dcs-pump-on
 6. Close on the safety point: the hardwired float switch on the pump's power is what actually stops the overfill;
    the detector's job is to tell the control room this is an attack, not a fault.
 
+### Then show the defence (DCS path, about 1 more minute)
+Restart the control laptop's DCS in secure mode, and have the console log in:
+```bash
+python "FAULT OR ATTACK.py" --dcs --opcua-host 0.0.0.0 --secure --opcua-password CONSOLE_PW
+```
+```bash
+python "FAULT OR ATTACK.py" --admin --opcua --opcua-password CONSOLE_PW
+```
+On the hacker laptop, run **menu 3 or 9 again**: "REFUSED: this DCS only accepts encrypted connections with a login."
+Say: "Same protocol, same attack. The only change is three settings: encryption, no anonymous login, and a console
+account that can only read." To go one step further, start the hacker with `--opcua-password CONSOLE_PW` (a stolen
+password): it can read the tags but forcing the pump is still refused, because that account is read-only.
+
 On the DCS path, an overfill (menu 11) is only an early warning (UNKNOWN, "Unexplained alarm"): the controller obeys
 the new setpoint, so the physics looks normal, and a read-only reader cannot see who changed it. Use the forced
 pump (menu 9) for the ATTACK moment, and if asked, say seeing a setpoint change needs a network tap or the DCS's
