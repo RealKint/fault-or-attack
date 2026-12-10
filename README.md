@@ -4,6 +4,8 @@ A detector for oil and gas storage tanks that tells a **broken part** from a **c
 
 Built for Hibiscus LEAP 2026 (Downstream Oil & Gas Safety, ICT Cybersecurity), Brunei.
 
+The ESP32 bench reads the ultrasonic sensor, water probe and magnetic contact. See the [bench wiring and test notes](hardware/README.md).
+
 **Try the website:** [realkint.github.io/fault-or-attack](https://realkint.github.io/fault-or-attack/)
 
 ![The detector deciding live](demo.gif)
