@@ -359,12 +359,14 @@ function setConn(ok) {
 /* ---------- render ---------- */
 function render() {
   const s = S;
-  $("src").textContent = s.source.kind === "simulated" ? "SIMULATED PLANT" : s.source.kind === "modbus" ? "SIMULATED PLANT · MODBUS" : s.source.kind === "rig" ? "LIVE RIG" : "RECORDED DATA";
+  $("src").textContent = s.source.kind === "simulated" ? "SIMULATED PLANT" : s.source.kind === "modbus" ? "SIMULATED PLANT · MODBUS" : s.source.kind === "rig" ? "LIVE RIG" : s.source.kind === "opcua" ? "DCS · OPC UA (READ-ONLY)" : "RECORDED DATA";
   $("src").title = s.source.name;
   const mbLast = s.source.modbus && s.source.modbus.events.length ? ` · last Modbus event: ${s.source.modbus.events[s.source.modbus.events.length - 1]}` : "";
   const rig = s.source.rig;
   const rigInfo = rig ? ` · send readings to ${rig.addresses.join(" or ")} · trusted sender: ${rig.trusted || "none yet"}` + (rig.events.length ? ` · last rig event: ${rig.events[rig.events.length - 1]}` : "") : "";
-  $("src-detail").textContent = s.source.name + (s.source.kind === "recorded" ? ` · ${s.source.rows} rows · columns: ${s.source.columns.join(", ")}` : (s.source.backup_sensor ? " · backup sensor B fitted" : " · no backup sensor B")) + (s.source.modbus ? ` · decoy PLC ${s.source.modbus.decoy}` + mbLast : "") + rigInfo;
+  const ua = s.source.opcua;
+  const uaInfo = ua ? ` · ${Object.keys(ua.tags).length} tags · ${ua.connected ? "connected" : "DCS NOT ANSWERING"}` + (ua.events.length ? ` · last OPC UA event: ${ua.events[ua.events.length - 1]}` : "") : "";
+  $("src-detail").textContent = s.source.name + (s.source.kind === "recorded" ? ` · ${s.source.rows} rows · columns: ${s.source.columns.join(", ")}` : (s.source.backup_sensor ? " · backup sensor B fitted" : " · no backup sensor B")) + (s.source.modbus ? ` · decoy PLC ${s.source.modbus.decoy}` + mbLast : "") + rigInfo + uaInfo;
   $("clock").textContent = s.tick == null ? "waiting for data" : `second ${s.tick} · ${s.speed}×`;
   $("lab").hidden = !s.source.lab;
   renderBanner(s);

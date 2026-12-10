@@ -59,6 +59,13 @@ Theme: **safety for oil and gas critical infrastructure**.
     PLC, force the pump, overfill, flood (Modbus), and spoof a rig reading. Reuses `modbus/attacker.py`.
     `modbus.attacker.allowed_target` gates every attack to loopback or a private-LAN address; public internet
     addresses are refused. Two-laptop setup: `docs/two-laptop demo.md`. Tests: `tests/test_hacker.py`.
+  - `opcua/` — OPC UA, the realistic path to a real DCS (needs the optional asyncua library, like matplotlib):
+    `dcs.py` (`--dcs`: simulated DCS, port 4840, tank published as ISA-style tags such as `T101.LIT101.PV`, no
+    security, logs every write with its address), `reader.py` (`--admin --opcua [URL]`: `OpcUaSource`, read-only,
+    Bad status = no reading, reconnects, records to `opcua_logs/`; real DCS tag names via `--opcua-tags`),
+    `attacker.py` (`--opcua-attack browse|pump-on|pump-off|overfill|reset-fill`, loopback/private-LAN only).
+    The reader sees the process, not the network: forced pump = ATTACK, but a raised setpoint is only UNKNOWN
+    (README Known limits, `tests/test_opcua.py`). Added 10 Dec 2026; detector untouched, so results are unchanged.
 - Electrical fault `relay` (`scenarios.ELECTRICAL_SCENARIOS`, simple plant only, not in the headline
   scores): pump relay welded shut. `detector._pump_without_command` tells "failed to stop" (running on
   command, kept running after OFF) from "started by itself"; failed-to-stop with a quiet network
@@ -90,12 +97,15 @@ python "FAULT OR ATTACK.py" --modbus-attack scan   # second terminal: lab attack
 python "FAULT OR ATTACK.py" --admin --rig     # console judging the live runlinc rig (readings on port 8810)
 python "FAULT OR ATTACK.py" --fake-rig        # second terminal: simulated rig readings, no hardware needed
 python "FAULT OR ATTACK.py" --hacker 192.168.1.50   # hacker laptop: menu attacking the control laptop at that IP
+python "FAULT OR ATTACK.py" --dcs                   # simulated DCS on OPC UA (needs: python -m pip install asyncua)
+python "FAULT OR ATTACK.py" --admin --opcua         # console reading the DCS over OPC UA, read-only
+python "FAULT OR ATTACK.py" --opcua-attack pump-on  # lab attack through the DCS (browse|pump-on|pump-off|overfill|reset-fill)
 python "FAULT OR ATTACK.py" --web             # regenerate web/data.js
 python -m unittest discover -s tests          # tests (2 skip without matplotlib)
 python -m http.server 8765 --directory web    # serve the website locally
 ```
 The simulator and detector use only the standard library (Python 3.10+);
-matplotlib (`requirements.txt`) is only for plots, GIFs and the live demo.
+matplotlib (`requirements.txt`) is only for plots, GIFs and the live demo, and asyncua only for OPC UA.
 
 ## Results
 - The README's Results table and Known limits are the single source of truth; don't copy

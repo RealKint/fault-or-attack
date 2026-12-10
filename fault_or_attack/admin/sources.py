@@ -4,8 +4,11 @@ SimulatedSource  the project's tank simulator, running forever, with a lab panel
 CsvSource        recorded readings (a historian export, or a file made with --make-sample), played back in order.
 
 ModbusSource     (fault_or_attack/modbus/lab.py) the simulator with its PLC on real Modbus TCP and a decoy PLC.
+RigSource        (fault_or_attack/rig.py) the live tabletop rig, one reading a second over Wi-Fi.
+OpcUaSource      (fault_or_attack/opcua/reader.py) a DCS read over OPC UA, read-only.
 
-A future OPC UA source only has to provide the same three things: next(), lab (False) and describe().
+A source provides next(), lab and describe(). A live source (rig, OPC UA) also sets live = True: its next() may
+return None while it waits for the next reading, instead of meaning "the data has ended".
 """
 
 from __future__ import annotations

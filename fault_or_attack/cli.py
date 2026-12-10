@@ -128,7 +128,35 @@ def main(argv: list[str] | None = None) -> None:
                      help="with --hacker: run one action and exit instead of opening the menu")
     hkg.add_argument("--level", type=float, default=98.0,
                      help="with --hacker --do overfill/spoof: the fake level in %% (default 98)")
+    oug = p.add_argument_group("OPC UA (how the detector reads a real DCS; needs: python -m pip install asyncua)")
+    oug.add_argument("--dcs", action="store_true",
+                     help="run a simulated DCS: the tank published as OPC UA tags (add --fault/--attack for a scenario; "
+                          "it starts at --inject-at, default 120 s)")
+    oug.add_argument("--opcua", nargs="?", const="", metavar="URL",
+                     help="with --admin: read the tank from a DCS over OPC UA, read-only (default: the simulated DCS "
+                          "on this laptop). With --opcua-attack: the DCS to attack")
+    oug.add_argument("--opcua-host", default="127.0.0.1",
+                     help="with --dcs: address to listen on (0.0.0.0 = reachable from your Wi-Fi; default this laptop)")
+    oug.add_argument("--opcua-port", type=int, default=4840, help="with --dcs: OPC UA port (default 4840)")
+    oug.add_argument("--opcua-tags", metavar="MAP",
+                     help="with --admin --opcua: tag map for a real DCS, a .json file or "
+                          "field=nodeid pairs, e.g. sensor=ns=3;s=TK101_LVL,pump_cmd=ns=3;s=TK101_P_CMD")
+    oug.add_argument("--opcua-attack", choices=("browse", "pump-on", "pump-off", "overfill", "reset-fill"),
+                     help="lab-only attack on the simulated DCS (run it in another terminal)")
     args = p.parse_args(argv)
+    if args.dcs:
+        _dcs(p, args, argv)
+        return
+    if args.opcua_attack:
+        from .opcua.attacker import run as opcua_attack
+        try:
+            opcua_attack(args.opcua_attack, args.opcua or None, level=args.level)
+        except (ValueError, ConnectionError, RuntimeError) as e:
+            p.error(str(e))
+        return
+    if args.opcua is not None and not args.admin:
+        p.error("--opcua goes with --admin (read a DCS) or --opcua-attack: "
+                "python \"FAULT OR ATTACK.py\" --admin --opcua")
     if args.hacker:
         from .hacker import do as hacker_do, menu as hacker_menu
         try:
@@ -294,6 +322,7 @@ def main(argv: list[str] | None = None) -> None:
 def _admin(p: argparse.ArgumentParser, args: argparse.Namespace, argv: list[str] | None) -> None:
     from .admin.server import DEFAULT_LOG_DIR, build, parse_columns, serve
     from .admin.sources import write_sample_csv
+    from .opcua.tags import parse_tag_map
 
     given = argv if argv is not None else __import__("sys").argv[1:]
     cfg = Config()
@@ -325,7 +354,12 @@ def _admin(p: argparse.ArgumentParser, args: argparse.Namespace, argv: list[str]
                        rig=None if not args.rig else {
                            "port": args.rig_port, "token": args.rig_token, "trusted": args.rig_from,
                            "empty_cm": args.rig_empty_cm, "full_cm": args.rig_full_cm,
-                           "record_dir": None if args.no_log else PROJECT_DIR / "rig_logs"})
+                           "record_dir": None if args.no_log else PROJECT_DIR / "rig_logs"},
+                       opcua=None if args.opcua is None else {
+                           "url": args.opcua or None, "tags": parse_tag_map(args.opcua_tags),
+                           "record_dir": None if args.no_log else PROJECT_DIR / "opcua_logs"})
+    except (ConnectionError, RuntimeError) as e:
+        p.error(str(e))
     except OSError as e:
         p.error(f"cannot start: {e}" + (f" (is port {args.modbus_port} or {args.modbus_port + 1} already in use?)"
                                          if args.modbus else f" (is port {args.rig_port} already in use?)"
@@ -336,6 +370,24 @@ def _admin(p: argparse.ArgumentParser, args: argparse.Namespace, argv: list[str]
         serve(engine, args.host, args.port, args.password)
     except OSError as e:
         p.error(f"cannot start the web server on {args.host}:{args.port}: {e}")
+
+
+def _dcs(p: argparse.ArgumentParser, args: argparse.Namespace, argv: list[str] | None) -> None:
+    """--dcs: the simulated DCS on OPC UA, until Ctrl+C."""
+    from .opcua.dcs import serve_dcs
+    given = argv if argv is not None else __import__("sys").argv[1:]
+    if args.admin:
+        p.error("--dcs runs on its own; start the console in a second terminal with --admin --opcua")
+    cfg = realistic(Config()) if args.realistic else Config()
+    # The console reading the DCS needs a stretch of normal running first, so a scenario starts at 120 s by default.
+    inject_at = args.inject_at if any(a == "--inject-at" or a.startswith("--inject-at=") for a in given) else 120
+    try:
+        serve_dcs(replace(cfg, inject_at=inject_at), args.opcua_host, args.opcua_port, args.fault or args.attack,
+                  args.mode, backup=not args.no_backup, seed=args.seed)
+    except RuntimeError as e:
+        p.error(str(e))
+    except OSError as e:
+        p.error(f"cannot start the DCS on port {args.opcua_port}: {e} (is it already running?)")
 
 
 def _ask(prompt: str, choices: list[str]) -> int | None:

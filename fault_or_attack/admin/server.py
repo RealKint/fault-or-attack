@@ -5,6 +5,7 @@
     python "FAULT OR ATTACK.py" --admin --make-sample sample.csv [--attack spoof]
     python "FAULT OR ATTACK.py" --admin --modbus [--modbus-port 5020]   (the tank's PLC on real Modbus TCP)
     python "FAULT OR ATTACK.py" --admin --rig [--rig-port 8810]         (the live runlinc rig)
+    python "FAULT OR ATTACK.py" --admin --opcua [URL]                   (a DCS over OPC UA, read-only)
 
 By default it listens on this computer only (127.0.0.1). To let other computers on the network see it, add
 --host 0.0.0.0, and then always set --password too.
@@ -174,9 +175,14 @@ def make_handler(engine: Engine, password: str | None):
 
 def build(cfg: Config, replay_csv: str | None = None, columns: dict | None = None, speed: float = 1.0,
           backup: bool = True, seed: int = 1, log_dir: Path | None = None,
-          modbus_port: int | None = None, rig: dict | None = None) -> Engine:
+          modbus_port: int | None = None, rig: dict | None = None, opcua: dict | None = None) -> Engine:
     from .sources import CsvSource, SimulatedSource
-    if rig is not None:
+    if opcua is not None:
+        if replay_csv or modbus_port is not None or rig is not None:
+            raise ValueError("--opcua reads a DCS; it cannot be combined with --replay-csv, --modbus or --rig")
+        from ..opcua.reader import OpcUaSource
+        source = OpcUaSource(cfg, **opcua)
+    elif rig is not None:
         if replay_csv or modbus_port is not None:
             raise ValueError("--rig reads the live rig; it cannot be combined with --replay-csv or --modbus")
         from ..rig import RigSource
@@ -222,6 +228,12 @@ def serve(engine: Engine, host: str = "127.0.0.1", port: int = 8800, password: s
         m = info["modbus"]
         print(f"  modbus: tank PLC {m['plant']}, decoy PLC {m['decoy']}, known hosts {', '.join(m['known_hosts'])}")
         print('  try:    python "FAULT OR ATTACK.py" --modbus-attack scan   (in a second terminal)')
+    if "opcua" in info:
+        o = info["opcua"]
+        print(f"  opcua:  reading {len(o['tags'])} tags from {o['url']}, read-only")
+        print('  try:    python "FAULT OR ATTACK.py" --opcua-attack pump-on   (in another terminal; lab DCS only)')
+        if o["recording"]:
+            print(f"          recording every second to {o['recording']}")
     if "rig" in info:
         r = info["rig"]
         print(f"  rig:    waiting for readings. In the runlinc page, send them to: {' or '.join(r['addresses'])}")

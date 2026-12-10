@@ -92,6 +92,21 @@ python "FAULT OR ATTACK.py" --hacker 192.168.1.50
 
 The hacker gets a menu: find the control system, read the PLC (no password needed), force the pump, overfill the tank, flood the PLC, and spoof a rig reading. The control room shows **ATTACK** as it happens. The attack tools refuse any target that is not this laptop or a private-LAN address, so they can never reach the internet; attack only your own control laptop. Full script and troubleshooting: `docs/two-laptop demo.md`. You can rehearse it all on one laptop with `python "FAULT OR ATTACK.py" --hacker` (targets 127.0.0.1).
 
+## Reading a DCS over OPC UA
+
+On a real terminal the detector would not sit on the tank's wires. It would read the tank's tags from the site's DCS (Distributed Control System), **read-only**, over OPC UA, the standard way to read live data from a DCS. The lab shows that path offline, in three terminals:
+
+```bash
+python -m pip install asyncua                       # once: the one optional library OPC UA needs
+python "FAULT OR ATTACK.py" --dcs                   # 1. a simulated DCS: the tank published as OPC UA tags
+python "FAULT OR ATTACK.py" --admin --opcua         # 2. the console reads those tags, read-only
+python "FAULT OR ATTACK.py" --opcua-attack pump-on  # 3. lab attack: force the pump through the DCS
+```
+
+- **The simulated DCS** (`--dcs`, port 4840) runs the tank and its controller and publishes plant-style tags: `T101.LIT101.PV` (level), `T101.FIT101.PV` (outflow), `T101.P101.CMD` / `.RUN` (pump command and running feedback), `T101.LSHH101.PV` (high-high float switch) and more. A lost reading is published with a Bad status code, the way a DCS marks a failed transmitter. Add `--fault leak` (or any scenario) to start one after 120 s; `--opcua-host 0.0.0.0` makes it reachable from another laptop.
+- **The reader** (`--admin --opcua [URL]`) never writes. It reads every tag once a second, treats Bad quality as no reading, keeps reconnecting if the DCS goes silent, and records every second to `opcua_logs/` (replay with `--replay-csv`). For a real DCS, map our names to the site's tags with `--opcua-tags site.json` (or `sensor=ns=3;s=TK101_LVL,pump_cmd=...`).
+- **The attack** works because the lab DCS runs with no OPC UA security and anonymous login, as many field installs do. `--opcua-attack browse` reads every tag with no password; `pump-on` forces the pump and the console shows **ATTACK, Unauthorised pump control**; the DCS logs every write with the address it came from. OPC UA itself supports logins, signing and encryption: the weakness is the setup, not the protocol.
+
 ## The website
 
 `web/` is a static site with the story, two games (find the leaking pipe, then fault or attack?), the results and a topology map. Open `web/index.html` in a browser, or serve the folder:
@@ -116,7 +131,7 @@ python "FAULT OR ATTACK.py" --hai
 python -m unittest discover -s tests
 ```
 
-The real-data test is skipped if the HAI files are missing. Two tests that draw pictures are skipped without matplotlib.
+The real-data test is skipped if the HAI files are missing. Two tests that draw pictures are skipped without matplotlib, and the OPC UA tests are skipped without asyncua.
 
 ## Project layout
 
@@ -124,6 +139,8 @@ The real-data test is skipped if the HAI files are missing. Two tests that draw 
 FAULT OR ATTACK.py     starter: menu and command-line options
 fault_or_attack/       the program: plant, detector, scenarios, evaluation, plots, web export
 fault_or_attack/admin/ the control-room console: data sources, incidents, web server and page
+fault_or_attack/modbus/ Modbus lab: the tank's PLC on Modbus TCP, a decoy PLC, lab attacks
+fault_or_attack/opcua/ OPC UA: a simulated DCS, the read-only reader, lab attacks (needs asyncua)
 tests/                 unit tests and saved expected outputs
 web/                   the website
 models/                3D plan of the tabletop rig (open in a browser; needs internet)
@@ -207,7 +224,8 @@ Physical side, found by the deeper tests:
 - **Simulator only.** All physical results come from scenarios written for this project; none has been checked against a real leak or theft.
 
 Admin console:
-- **No connection to a real plant.** It runs the simulator (optionally behind real Modbus TCP on the laptop, `--modbus`), plays back a CSV, or watches the tabletop rig live (`--rig`: runlinc sends one reading a second over Wi-Fi; see `docs/runlinc rig sender.md`). It has never been connected to industrial equipment.
+- **No connection to a real plant.** It runs the simulator (optionally behind real Modbus TCP on the laptop, `--modbus`), plays back a CSV, watches the tabletop rig live (`--rig`: runlinc sends one reading a second over Wi-Fi; see `docs/runlinc rig sender.md`), or reads a DCS over OPC UA (`--opcua`). The OPC UA reader has only been tested against our own simulated DCS; it has never been connected to a real DCS or other industrial equipment.
+- **Reading a DCS cannot see who changed a setpoint.** The OPC UA reader sees the process, not the network. A pump forced through the DCS is still an ATTACK (it runs against the controller's command), but a setpoint raised to 98 % is obeyed by the controller, so the physics stays consistent: the detector only warns UNKNOWN, "Unexplained alarm", when the high-level alarm trips (tested, `tests/test_opcua.py`). Seeing the change itself needs a passive network tap or the DCS's own audit log.
 - **The rig as bought cannot show every check.** It has no outflow meter and no pump feedback, so the mass balance cannot run. Measured through the rig link (10 Dec 2026, one seed): a leak, a drifting sensor, a spoofed level and a smart replay get no answer; a pump failure and a forced pump are named "sensor stuck"; the float-switch check stays silent too, because it needs the mass balance. With a pump current sensor and a drain flow meter added, all 12 main scenarios are caught within 9 s. The overfill must be stopped by the float switch wired into the pump's power, not by software.
 - **One shared password, plain HTTP.** Fine for a lab or a demo, not for a real control network, which would need named accounts, HTTPS and the site's own access control.
 - **Long runs.** The detector keeps every reading it has seen. Every 6 hours, while nothing is wrong, the console swaps in a fresh detector that has re-read the last hour; the page pauses for a few seconds while it does.

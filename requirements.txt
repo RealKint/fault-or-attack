@@ -1,3 +1,5 @@
 # The simulator and detector use only the Python standard library (Python 3.10+).
 # matplotlib is needed only for pictures, GIFs and the live demo (--plot, --save, --live, --dashboard).
 matplotlib>=3.8
+# asyncua is needed only for OPC UA (--dcs, --admin --opcua, --opcua-attack). Tested with 2.2.0.
+asyncua>=2.2

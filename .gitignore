@@ -17,8 +17,9 @@ web/index_v1_backup.html
 # Admin console audit logs (one file per session)
 admin_logs/
 
-# Live rig recordings (one CSV per console session; replay with --admin --replay-csv)
+# Live rig and OPC UA recordings (one CSV per console session; replay with --admin --replay-csv)
 rig_logs/
+opcua_logs/
 
 # Hackathon organiser documents: kept on the laptop only, not published.
 # Named one by one, because docs/ also holds our own files that ARE published
