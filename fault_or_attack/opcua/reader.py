@@ -34,6 +34,9 @@ from .security import CERT_DIR, CONSOLE, explain, secure_client
 from .tags import CLOCK_TAG, COUNTER_FIELDS, check_tag_map, default_map, node_id
 
 DEFAULT_RECORD_DIR = PROJECT_DIR / "opcua_logs"
+_SAYS = {"blocked_logins": "the DCS turned away {n} login(s)",
+         "blocked_writes": "the DCS turned away {n} write(s)",
+         "unknown_writes": "the DCS accepted {n} write(s) from someone not authorised to change the plant"}
 RETRY_EVERY = 3.0      # seconds between reconnection attempts
 
 
@@ -65,6 +68,7 @@ class OpcUaSource:
         self.counters: dict[str, int] = {}  # last running total of each security counter
         self.clock_node = None              # the DCS's second counter, if it publishes one (ours does)
         self.last_clock: int | None = None
+        self.own_requests = 0               # read requests this reader made since its last reading (not traffic)
         self.last_emit: float | None = None
         self.next_retry = 0.0
         self.tick = 0
@@ -158,6 +162,7 @@ class OpcUaSource:
                 return None
         try:
             self._wait_for_new_second()
+            self.own_requests += 1
             values = self.loop.run(self.client.read_attributes(list(self.nodes.values())), timeout=self.timeout)
         except Exception as e:
             self.event(f"lost the DCS ({e or type(e).__name__}): the control room hears nothing until it is back")
@@ -173,6 +178,12 @@ class OpcUaSource:
                 row[field] = self._per_second(field, int(v))
                 continue
             row[field] = bool(v) if field in BOOL_FIELDS else int(v) if field in INT_FIELDS else float(v)
+        # The DCS's load -> network traffic, as the detector counts it (packets: a request and its reply). Only
+        # other clients' requests count: this reader's own are taken off.
+        own, self.own_requests = self.own_requests, 0
+        if "requests" in row:
+            others = max(0, (row.pop("requests") or 0) - own)
+            row["packets"] = self.cfg.normal_packets + 2 * others
         return row
 
     def _wait_for_new_second(self, limit: float = 1.5) -> None:
@@ -181,6 +192,7 @@ class OpcUaSource:
             return
         end = time.monotonic() + limit
         while True:
+            self.own_requests += 1
             dv = self.loop.run(self.client.read_attributes([self.clock_node]), timeout=self.timeout)[0]
             now = dv.Value.Value if dv.StatusCode.is_good() and dv.Value is not None else None
             if now is None or now != self.last_clock or time.monotonic() >= end:
@@ -195,8 +207,8 @@ class OpcUaSource:
         self.counters[field] = total
         if last is None or total < last:
             return 0
-        if total > last:
-            self.event(f"the DCS turned away {total - last} attempt(s) ({field.replace('_', ' ')})")
+        if total > last and field in _SAYS:
+            self.event(_SAYS[field].format(n=total - last))
         return total - last
 
     def next(self) -> Record | None:

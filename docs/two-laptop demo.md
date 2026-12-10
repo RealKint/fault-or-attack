@@ -60,10 +60,11 @@ Use the control laptop's address. A menu opens:
  8) Flood the PLC (20 s)
  9) Force the pump ON through the DCS     (OPC UA: control room goes ATTACK)
 10) Release the pump
-11) Overfill the tank through the DCS     (only an UNKNOWN warning: see below)
+11) Overfill the tank through the DCS     (control room goes ATTACK: the DCS logs who wrote it)
 12) Put the setpoint back
-13) Send a spoofed sensor reading         (needs --rig on the control laptop)
-14) Run the whole attack demo
+13) Flood the DCS (20 s)                  (control room goes ATTACK: denial of service)
+14) Send a spoofed sensor reading         (needs --rig on the control laptop)
+15) Run the whole attack demo
  0) Quit
 ```
 
@@ -81,7 +82,7 @@ python "FAULT OR ATTACK.py" --hacker 192.168.1.50 --do dcs-pump-on
 3. **Force the pump on (menu 4, or menu 9 on the DCS path).** Turn to the control laptop: **ATTACK**, with the BruCERT
    steps and the MITRE technique. "The controller still thinks the pump is off. In a real tank this is an overfill."
 4. **Release the pump (menu 5, or menu 10)** so the tank recovers.
-5. If the rig is running, **spoof a reading (menu 13).** The console refuses it and raises ATTACK, because the
+5. If the rig is running, **spoof a reading (menu 14).** The console refuses it and raises ATTACK, because the
    reading came from a machine that is not the trusted rig.
 6. Close on the safety point: the hardwired float switch on the pump's power is what actually stops the overfill;
    the detector's job is to tell the control room this is an attack, not a fault.
@@ -99,10 +100,9 @@ Say: "Same protocol, same attack. The only change is three settings: encryption,
 account that can only read." To go one step further, start the hacker with `--opcua-password CONSOLE_PW` (a stolen
 password): it can read the tags but forcing the pump is still refused, because that account is read-only.
 
-On the DCS path, an overfill (menu 11) is only an early warning (UNKNOWN, "Unexplained alarm"): the controller obeys
-the new setpoint, so the physics looks normal, and a read-only reader cannot see who changed it. Use the forced
-pump (menu 9) for the ATTACK moment, and if asked, say seeing a setpoint change needs a network tap or the DCS's
-audit log.
+On the DCS path, an overfill (menu 11) looks normal to physics (the controller obeys the new setpoint); it is caught
+because the DCS logs that someone who is not an authorised engineer changed it. If asked: a real DCS needs that kind
+of audit log, or a network tap, for this.
 
 ## If the hacker laptop finds nothing
 - Both laptops on the same Wi-Fi? Some guest networks block device-to-device traffic; use a phone hotspot.

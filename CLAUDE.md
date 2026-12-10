@@ -73,12 +73,18 @@ Theme: **safety for oil and gas critical infrastructure**.
     totals; the reader turns them into per-second `blocked_logins` / `blocked_writes` Record fields).
     `detector._blocked_attempt` = UNKNOWN on its own (like the decoy), ATTACK "Disguised attack" with a fault-like
     symptom within `fusion_window`. Zero in the simulator, so all six evaluations were identical (10 Dec 2026).
+    `detector._password_guessing`: `cfg.guess_logins` (5) refused logins within `guess_window` (60 s) -> ATTACK
+    "Password guessing on the DCS" (keep running; block the machine). The DCS also publishes
+    `DCS.SEC.UNAUTH_WRITES` (accepted writes not from the engineer account or `known_hosts`; reader -> Record
+    `unknown_writes`, so a setpoint change on the open DCS is "Command injection") and `DCS.DIAG.REQUESTS` (reader
+    subtracts its own reads -> Record `packets`; past `dcs.CAPACITY` 200/s the DCS drops sensor updates via
+    `sim.extra_loss`, so `--opcua-attack flood` / hacker menu 13 is "Denial of service").
     `stage.py` (`--stage`): DCS + console + menu in one process. It runs the DCS in LOCKSTEP with the console
     (`_Lockstep`): with two clocks, fast-forward made the reader repeat/skip seconds and the detector called the
     healthy plant "False data injection". The reader also follows the DCS's `T101.CLOCK` tag so it never reads the
     same second twice. Engine gained `replace_source()` (switch open -> secure DCS). Test: `StageDemoTests`.
-    The reader sees the process, not the network: forced pump = ATTACK, but a raised setpoint is only UNKNOWN
-    (README Known limits, `tests/test_opcua.py`). Added 10 Dec 2026; detector untouched, so results are unchanged.
+    The reader sees the process plus the DCS's own security/diagnostic counters, not the rest of the network
+    (README Known limits, `tests/test_opcua.py`). Added 10 Dec 2026.
 - Industry review 10 Dec 2026 (offshore operations): DCS has no cyberattack code, human error causes many trips,
   pilot should focus on alarm management on pumps/motors. Added in response (detector change, six evaluations
   re-run against the previous commit):
@@ -123,7 +129,7 @@ python "FAULT OR ATTACK.py" --hacker 192.168.1.50   # hacker laptop: menu attack
 python "FAULT OR ATTACK.py" --stage                 # ONE-command stage demo: DCS + console + attack/defence menu
 python "FAULT OR ATTACK.py" --dcs                   # simulated DCS on OPC UA (needs: python -m pip install asyncua)
 python "FAULT OR ATTACK.py" --admin --opcua         # console reading the DCS over OPC UA, read-only
-python "FAULT OR ATTACK.py" --opcua-attack pump-on  # lab attack through the DCS (browse|pump-on|pump-off|overfill|reset-fill)
+python "FAULT OR ATTACK.py" --opcua-attack pump-on  # lab attack through the DCS (browse|pump-on|pump-off|overfill|reset-fill|flood)
 python "FAULT OR ATTACK.py" --web             # regenerate web/data.js
 python -m unittest discover -s tests          # tests (2 skip without matplotlib)
 python -m http.server 8765 --directory web    # serve the website locally

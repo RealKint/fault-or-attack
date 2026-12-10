@@ -44,10 +44,17 @@ CLOCK_TAG = "T101.CLOCK"          # the DCS's second counter: a heartbeat
 SECURITY_TAGS: dict[str, tuple[str, str]] = {
     "blocked_logins": ("DCS.SEC.REFUSED_LOGINS", "logins turned away (no encryption, no account, wrong password)"),
     "blocked_writes": ("DCS.SEC.REFUSED_WRITES", "writes turned away (an account that may only read)"),
+    "unknown_writes": ("DCS.SEC.UNAUTH_WRITES", "writes ACCEPTED from someone who is not an authorised engineer "
+                                                "account or engineering workstation"),
 }
-COUNTER_FIELDS = set(SECURITY_TAGS)
+# The DCS's load: requests it has answered since it started. The reader turns it into network traffic (minus its
+# own requests), so a flood of requests shows up the way a flood of Modbus packets does.
+DIAG_TAGS: dict[str, tuple[str, str]] = {
+    "requests": ("DCS.DIAG.REQUESTS", "read requests answered since the DCS started"),
+}
+COUNTER_FIELDS = set(SECURITY_TAGS) | set(DIAG_TAGS)
 
-NOT_FROM_A_DCS = {"tick", "packets", "unknown_writes", "new_devices", "decoy_hits", "decoy_writes"}
+NOT_FROM_A_DCS = {"tick", "packets", "new_devices", "decoy_hits", "decoy_writes"}
 
 
 def node_id(tag: str) -> str:
@@ -57,7 +64,7 @@ def node_id(tag: str) -> str:
 def default_map() -> dict[str, str]:
     """The tag map for our own simulated DCS: the process readings and its security counters."""
     m = {field: node_id(tag) for field, (tag, _, _) in PROCESS_TAGS.items()}
-    m.update({field: node_id(tag) for field, (tag, _) in SECURITY_TAGS.items()})
+    m.update({field: node_id(tag) for field, (tag, _) in {**SECURITY_TAGS, **DIAG_TAGS}.items()})
     return m
 
 
@@ -82,7 +89,7 @@ def parse_tag_map(text: str | None) -> dict[str, str] | None:
 
 
 def check_tag_map(mapping: dict[str, str]) -> None:
-    allowed = set(VISIBLE_FIELDS) - NOT_FROM_A_DCS
+    allowed = (set(VISIBLE_FIELDS) - NOT_FROM_A_DCS) | set(DIAG_TAGS)
     unknown = sorted(set(mapping) - allowed)
     if unknown:
         raise ValueError(f"unknown field(s) in the tag map: {', '.join(unknown)}. Allowed: {', '.join(sorted(allowed))}")

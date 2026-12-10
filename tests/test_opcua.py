@@ -49,7 +49,7 @@ class TagMapTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_tag_map("pump_cmd=ns=3;s=X")                 # no level sensor
         with self.assertRaises(ValueError):
-            parse_tag_map("sensor=ns=3;s=X,unknown_writes=ns=3;s=Y")   # network counters do not come from a DCS
+            parse_tag_map("sensor=ns=3;s=X,new_devices=ns=3;s=Y")   # who joined the network needs a network tap
         with self.assertRaises(ValueError):
             parse_tag_map("sensor")
 
@@ -124,19 +124,44 @@ class OpcUaLabTests(unittest.TestCase):
         self.assertTrue(any("wrote T101.P101.FORCE = True" in e for e in self.dcs.events))
         self.assertTrue(any("no username or password" in line for line in out))
 
-    def test_overfill_setpoint_is_only_an_early_warning_known_limit(self):
-        """Known limit: a raised setpoint is obeyed by the controller, so the physics stays consistent. Reading only
-        the process tags (no network tap), the detector cannot tell who changed it: it warns UNKNOWN (field-check the
-        level within 15 minutes) and never calls it a FAULT. The DCS's own log shows the write."""
+    def test_overfill_setpoint_written_by_an_outsider_is_an_attack(self):
+        """A raised setpoint is obeyed by the controller, so the physics stays consistent. What gives it away is the
+        DCS's own security log: it accepted a write from someone who is not an authorised engineer
+        (DCS.SEC.UNAUTH_WRITES), which the console reads as a foreign write."""
         from fault_or_attack.opcua.attacker import run as attack
         self.start()
         self.tick(WARMUP)
         attack("overfill", self.dcs.url, say=lambda _: None)
         recs = self.tick(300)
         self.assertGreater(max(r.sensor for r in recs if r.sensor is not None), 90)
-        self.assertTrue(self.verdicts, "the overfill raised no warning at all")
-        self.assertEqual({v.label for v in self.verdicts}, {"UNKNOWN"})
+        self.assertEqual(sum(r.unknown_writes for r in recs), 1)
+        self.assertIn(("ATTACK", "Command injection"), self.labels())
         self.assertTrue(any("wrote T101.LIC101.SP = 98.0" in e for e in self.dcs.events))
+
+    def test_normal_reading_is_normal_traffic(self):
+        self.start()
+        recs = self.tick(20)
+        self.assertEqual({r.packets for r in recs[1:]}, {self.cfg.normal_packets})
+
+    def test_a_flood_of_requests_is_a_denial_of_service(self):
+        import threading
+        import time
+        from fault_or_attack.opcua.attacker import run as attack
+        self.start(capacity=20)                    # a small DCS, so the test can stay short
+        self.tick(WARMUP)
+        out = []
+        t = threading.Thread(target=attack, args=("flood", self.dcs.url),
+                             kwargs={"say": out.append, "seconds": 6.0})
+        t.start()
+        time.sleep(0.5)
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            time.sleep(0.25)
+            self.tick(1)
+        t.join()
+        self.assertIn(("ATTACK", "Denial of service"), self.labels())
+        self.assertTrue(any("OVERLOADED" in e for e in self.dcs.events))
+        self.assertTrue(any("Sent" in line for line in out))
 
     def test_a_lost_reading_has_bad_quality_and_comes_through_as_none(self):
         self.start()
@@ -319,6 +344,27 @@ class BlockedAttemptDetectorTests(unittest.TestCase):
 
     def test_nothing_blocked_changes_nothing(self):
         self.assertEqual([v for v in self.run_plant() if v.label != "UNKNOWN"], [])
+
+    def test_many_refused_logins_are_password_guessing(self):
+        from fault_or_attack.plant import TankSimulator
+        cfg = Config()
+        sim, det = TankSimulator(cfg, None, "permanent", True, 1), FaultOrAttackDetector(cfg)
+        seen = []
+        for _ in range(WARMUP + 30):
+            rec = sim.step()
+            if WARMUP <= rec.tick < WARMUP + cfg.guess_logins:
+                rec.blocked_logins = 1                      # one refused login a second
+            v = det.observe(rec)
+            if v:
+                seen.append(v)
+        guessing = [v for v in seen if v.culprit == "Password guessing on the DCS"]
+        self.assertTrue(guessing)
+        self.assertEqual(guessing[0].label, "ATTACK")
+        self.assertIn("Keep running", guessing[0].action)
+        self.assertIn("T0859", guessing[0].mitre)
+        # the first few refusals are still only a warning: one mistyped password is not an attack
+        first = next(v for v in seen if v.tick >= WARMUP)
+        self.assertEqual(first.culprit, "Blocked login attempt on the DCS")
 
 
 @unittest.skipUnless(HAVE_ASYNCUA, "needs the optional asyncua library")

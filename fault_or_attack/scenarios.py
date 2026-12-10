@@ -281,6 +281,7 @@ ATTACK_TECHNIQUES: dict[str, str] = {
     "Denial of service": "T0814 Denial of Service, T0829 Loss of View",
     "Disguised attack": "T0856 Spoof Reporting Message (fault-like symptom + new network device)",
     "Consistent forgery": "T0856 Spoof Reporting Message, T0832 Manipulation of View, T0831 Manipulation of Control",
+    "Password guessing on the DCS": "T0859 Valid Accounts (attempted, by guessing passwords), T0886 Remote Services",
 }
 
 

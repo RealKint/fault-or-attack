@@ -124,8 +124,8 @@ def main(argv: list[str] | None = None) -> None:
                      help="open the hacker menu against a control laptop at IP (default 127.0.0.1, this laptop)")
     hkg.add_argument("--do", dest="hacker_do",
                      choices=("probe", "read", "pump-on", "pump-off", "overfill", "reset-fill", "flood",
-                              "dcs-read", "dcs-pump-on", "dcs-pump-off", "dcs-overfill", "dcs-reset-fill", "spoof",
-                              "auto"),
+                              "dcs-read", "dcs-pump-on", "dcs-pump-off", "dcs-overfill", "dcs-reset-fill",
+                              "dcs-flood", "spoof", "auto"),
                      help="with --hacker: run one action and exit instead of opening the menu")
     hkg.add_argument("--level", type=float, default=98.0,
                      help="with --hacker --do overfill/spoof: the fake level in %% (default 98)")
@@ -146,7 +146,7 @@ def main(argv: list[str] | None = None) -> None:
     oug.add_argument("--opcua-tags", metavar="MAP",
                      help="with --admin --opcua: tag map for a real DCS, a .json file or "
                           "field=nodeid pairs, e.g. sensor=ns=3;s=TK101_LVL,pump_cmd=ns=3;s=TK101_P_CMD")
-    oug.add_argument("--opcua-attack", choices=("browse", "pump-on", "pump-off", "overfill", "reset-fill"),
+    oug.add_argument("--opcua-attack", choices=("browse", "pump-on", "pump-off", "overfill", "reset-fill", "flood"),
                      help="lab-only attack on the simulated DCS (run it in another terminal)")
     oug.add_argument("--secure", action="store_true",
                      help="with --dcs: the defence. Encrypted connections only, no anonymous login, a read-only "

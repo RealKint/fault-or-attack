@@ -34,7 +34,9 @@ from ..plant import Record, TankSimulator
 from . import DEFAULT_PATH, DEFAULT_PORT, default_url, require
 from ._loop import LoopThread
 from .security import CERT_DIR
-from .tags import CLOCK_TAG, FILL_TAG, FORCE_TAG, NAMESPACE, PROCESS_TAGS, SECURITY_TAGS, TANK
+from .tags import CLOCK_TAG, DIAG_TAGS, FILL_TAG, FORCE_TAG, NAMESPACE, PROCESS_TAGS, SECURITY_TAGS, TANK
+
+CAPACITY = 200      # read requests a second the DCS can answer and still keep its sensor readings up to date
 
 
 class SimDcs:
@@ -44,7 +46,7 @@ class SimDcs:
                  mode: str = "permanent", backup: bool = True, seed: int = 1, known_hosts: tuple[str, ...] = (),
                  interval: float = 1.0, autostep: bool = True, echo: bool = True, secure: bool = False,
                  console_password: str | None = None, engineer_password: str | None = None,
-                 cert_dir: Path = CERT_DIR):
+                 cert_dir: Path = CERT_DIR, capacity: int = CAPACITY):
         require()
         if secure and not console_password:
             raise ValueError("--secure needs a password for the console account: add --opcua-password")
@@ -58,7 +60,10 @@ class SimDcs:
         self.lock = threading.Lock()
         self.events: deque[str] = deque(maxlen=20)
         self.peers_seen: set[str] = set()
-        self.refused = {"blocked_logins": 0, "blocked_writes": 0}   # running totals, published as DCS.SEC.* tags
+        # Running totals, published as the DCS.SEC.* and DCS.DIAG.* tags.
+        self.refused = {field: 0 for field in (*SECURITY_TAGS, *DIAG_TAGS)}
+        self.capacity = capacity
+        self.requests_now = 0                    # read requests since the last plant second
         self.last: Record | None = None
         self.fill_applied = self._own_fill()
         self.server = None
@@ -106,7 +111,7 @@ class SimDcs:
         self.n_clock = await tank.add_variable(ua.NodeId(CLOCK_TAG, idx), CLOCK_TAG, 0, ua.VariantType.UInt32)
         diag = await server.nodes.objects.add_object(ua.NodeId("DCS", idx), "DCS")
         self.n_security = {field: await diag.add_variable(ua.NodeId(tag, idx), tag, 0, ua.VariantType.UInt32)
-                           for field, (tag, _) in SECURITY_TAGS.items()}
+                           for field, (tag, _) in {**SECURITY_TAGS, **DIAG_TAGS}.items()}
         await self.n_force.set_writable()
         await self.n_fill.set_writable()
         await server.start()
@@ -134,6 +139,14 @@ class SimDcs:
                         return await start(params, *a, **kw)
 
                     session.create_session = checked_start
+                read = session.read
+
+                async def counted_read(params):
+                    with self.lock:
+                        self.requests_now += 1
+                    return await read(params)
+
+                session.read = counted_read
                 write = session.write
 
                 async def logged_write(params):
@@ -186,8 +199,12 @@ class SimDcs:
                 continue
             if user == "engineer":
                 flag = "   (engineer account: check there is a work order)"
+            elif peer in self.known_hosts:
+                flag = ""
             else:
-                flag = "" if peer in self.known_hosts else "   <- not an engineering workstation"
+                flag = "   <- not an engineering workstation"
+                with self.lock:
+                    self.refused["unknown_writes"] += 1     # accepted, but from someone not authorised to change it
             self.event(f"{who} wrote {tag} = {value}{flag}")
 
     # --- the plant -----------------------------------------------------------------
@@ -211,6 +228,15 @@ class SimDcs:
             else:                                       # out of range: refused, as a real controller clamps it
                 self.event(f"setpoint {fill} refused (must be 1-100 %)")
                 await self.n_fill.write_value(ua.Variant(float(self.fill_applied), ua.VariantType.Double))
+        # Load: beyond what the DCS can answer, it starts missing its own sensor updates (as a flooded PLC does).
+        with self.lock:
+            req, self.requests_now = self.requests_now, 0
+            self.refused["requests"] += req
+        s.extra_loss = 0.0 if req <= self.capacity else min(0.9, 1 - self.capacity / req)
+        if req > self.capacity and not getattr(self, "_overloaded", False):
+            self.event(f"OVERLOADED: {req} read requests this second (it can answer {self.capacity}); sensor "
+                       "updates are being missed")
+        self._overloaded = req > self.capacity
         rec = s.step()
         bad = ua.StatusCode(ua.StatusCodes.BadNoCommunication)
         for field, (node, kind) in self.nodes.items():

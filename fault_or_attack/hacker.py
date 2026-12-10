@@ -35,9 +35,9 @@ MODBUS_PORT = 5020
 DECOY_PORT = 5021
 RIG_PORT = 8810
 ACTIONS = ("probe", "read", "pump-on", "pump-off", "overfill", "reset-fill", "flood",
-           "dcs-read", "dcs-pump-on", "dcs-pump-off", "dcs-overfill", "dcs-reset-fill", "spoof", "auto")
+           "dcs-read", "dcs-pump-on", "dcs-pump-off", "dcs-overfill", "dcs-reset-fill", "dcs-flood", "spoof", "auto")
 DCS_ACTIONS = {"dcs-read": "browse", "dcs-pump-on": "pump-on", "dcs-pump-off": "pump-off",
-               "dcs-overfill": "overfill", "dcs-reset-fill": "reset-fill"}
+               "dcs-overfill": "overfill", "dcs-reset-fill": "reset-fill", "dcs-flood": "flood"}
 
 
 def _source_for(host: str) -> str | None:
@@ -139,13 +139,13 @@ def flood(host: str, port: int, seconds: float = 20.0, say=print) -> None:
 
 
 def dcs(action: str, host: str, opcua_port: int = OPCUA_PORT, level: float = 98.0, say=print,
-        password: str | None = None) -> bool:
+        password: str | None = None, seconds: float = 20.0) -> bool:
     """An attack through the DCS over OPC UA (see opcua/attacker.py): read its tags, force the pump, overfill.
     Against a secured DCS it is refused (returns False). `password`: a stolen console password, to show that even
     then the account can only read."""
     from .opcua.attacker import run
     return run(DCS_ACTIONS.get(action, action), default_url(host, opcua_port), level=level, say=say,
-               password=password)
+               password=password, seconds=seconds)
 
 
 def spoof_rig(host: str, level: float = 20.0, rig_port: int = RIG_PORT, say=print) -> None:
@@ -202,7 +202,7 @@ def do(action: str, host: str, say=print, modbus_port: int = MODBUS_PORT, decoy_
     if action == "probe":
         probe(host, say, modbus_port, decoy_port, rig_port, opcua_port)
     elif action in DCS_ACTIONS:
-        dcs(action, host, opcua_port, level, say, opcua_password)
+        dcs(action, host, opcua_port, level, say, opcua_password, seconds)
     elif action == "read":
         read_plc(host, modbus_port, say)
     elif action == "pump-on":
@@ -245,18 +245,19 @@ _MENU = """
   10) Release the pump
   11) Overfill the tank (setpoint 98%)
   12) Put the setpoint back
+  13) Flood the DCS (20 s)
 
  Rig attack (control laptop on --rig)
-  13) Send a spoofed sensor reading
+  14) Send a spoofed sensor reading
 
-  14) Run the whole attack demo
+  15) Run the whole attack demo
    0) Quit
 ===========================================
 Choose: """
 
 _CHOICES = {"1": "probe", "2": "read", "3": "dcs-read", "4": "pump-on", "5": "pump-off", "6": "overfill",
             "7": "reset-fill", "8": "flood", "9": "dcs-pump-on", "10": "dcs-pump-off", "11": "dcs-overfill",
-            "12": "dcs-reset-fill", "13": "spoof", "14": "auto"}
+            "12": "dcs-reset-fill", "13": "dcs-flood", "14": "spoof", "15": "auto"}
 
 
 def menu(host: str = "127.0.0.1", say=print, ask=input, modbus_port: int = MODBUS_PORT,

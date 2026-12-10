@@ -22,7 +22,7 @@ FAMILY = {
     "_site_switches": WITNESS, "_physical_damage": WITNESS, "_power": WITNESS, "_hardwired_witness": WITNESS,
     "_drift_vs_backup": WITNESS, "_wall_thinning": WITNESS, "_water_layer": WITNESS, "_bund_leak": WITNESS,
     "_network": NETWORK, "_it_spread": NETWORK, "_foreign_writes": NETWORK, "_it_only": NETWORK,
-    "_decoy_contact": NETWORK, "_blocked_attempt": NETWORK,
+    "_decoy_contact": NETWORK, "_blocked_attempt": NETWORK, "_password_guessing": NETWORK,
     "_pump_without_command": CONTROL, "_valve_tracking": CONTROL, "_control_law": CONTROL,
     "_probe_echo": CONTROL, "_ignores_valve": CONTROL, "_pump_no_run": CONTROL,
 }
@@ -83,6 +83,7 @@ class FaultOrAttackDetector:
         self.last_blocked_write: int | None = None  # when it last refused a WRITE
         self.blocked_total = 0                    # attempts turned away in the current run of attempts
         self.last_planned: int | None = None      # last second a work order was open (people expected on site)
+        self.login_refusals: deque[tuple[int, int]] = deque(maxlen=1000)   # (second, logins the DCS refused)
         self.episode_start: int | None = None     # second the current problem began (first verdict after quiet)
         self.last_alarm: int | None = None        # last second the detector said anything at all
         self.steady_label: str | None = None      # confidence: the firm answer being given ...
@@ -149,6 +150,8 @@ class FaultOrAttackDetector:
             self.blocked_total += rec.blocked_logins + rec.blocked_writes
         if rec.blocked_writes:
             self.last_blocked_write = rec.tick
+        if rec.blocked_logins:
+            self.login_refusals.append((rec.tick, rec.blocked_logins))
         if rec.work_order:
             self.last_planned = rec.tick
         if rec.door and not rec.work_order:
@@ -185,7 +188,7 @@ class FaultOrAttackDetector:
                  self._hardwired_witness, self._pump_no_run,
                  self._outflow_high, self._flatline, self._freezing, self._drift_vs_backup, self._mass_balance,
                  self._slow_balance, self._wall_thinning, self._water_layer, self._bund_leak, self._decoy_contact,
-                 self._blocked_attempt, self._it_only)
+                 self._password_guessing, self._blocked_attempt, self._it_only)
         for i, rule in enumerate(rules):
             raw = rule()
             if raw:
@@ -749,6 +752,20 @@ class FaultOrAttackDetector:
 
     def _blocked_recent(self, tick: int) -> bool:
         return self.last_blocked is not None and 0 <= tick - self.last_blocked <= self.cfg.fusion_window
+
+    def _password_guessing(self):
+        """Many logins refused in a short time: not someone mistyping a password once, but someone (or a script)
+        guessing. Still nothing reached the plant, so the advice keeps it running; but it is an attack in progress."""
+        cfg, tick = self.cfg, self.h[-1].tick
+        n = sum(c for t, c in self.login_refusals if 0 <= tick - t <= cfg.guess_window)
+        if n < cfg.guess_logins:
+            return None
+        return Verdict(tick, "ATTACK", "Password guessing on the DCS",
+                       f"The DCS refused {n} logins in the last {cfg.guess_window} s. People mistype a password once "
+                       "or twice; this many is someone, or a script, guessing. None got in: nothing reached the plant.",
+                       action="Keep running: the plant is unaffected so far. Block the machine at the firewall now, "
+                              "check that every DCS account's password is strong and not shared, call the "
+                              "cybersecurity team and report it to BruCERT. Watch for a login that succeeds.")
 
     def _blocked_attempt(self):
         """The control system's own security log turned an attempt away (a refused login or write on the DCS) and the
