@@ -193,7 +193,8 @@ Physical side, found by the deeper tests:
 - **Simulator only.** All physical results come from scenarios written for this project; none has been checked against a real leak or theft.
 
 Admin console:
-- **No live plant connection yet.** It runs the simulator or plays back a CSV. A Modbus or historian connection that writes the same columns is the next step; until then, recorded data is replayed, not watched as it happens.
+- **No connection to a real plant.** It runs the simulator (optionally behind real Modbus TCP on the laptop, `--modbus`), plays back a CSV, or watches the tabletop rig live (`--rig`: runlinc sends one reading a second over Wi-Fi; see `docs/runlinc rig sender.md`). It has never been connected to industrial equipment.
+- **The rig as bought cannot show every check.** It has no outflow meter and no pump feedback, so the mass balance cannot run. Measured through the rig link (10 Dec 2026, one seed): a leak, a drifting sensor, a spoofed level and a smart replay get no answer; a pump failure and a forced pump are named "sensor stuck"; the float-switch check stays silent too, because it needs the mass balance. With a pump current sensor and a drain flow meter added, all 12 main scenarios are caught within 9 s. The overfill must be stopped by the float switch wired into the pump's power, not by software.
 - **One shared password, plain HTTP.** Fine for a lab or a demo, not for a real control network, which would need named accounts, HTTPS and the site's own access control.
 - **Long runs.** The detector keeps every reading it has seen. Every 6 hours, while nothing is wrong, the console swaps in a fresh detector that has re-read the last hour; the page pauses for a few seconds while it does.
 

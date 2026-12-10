@@ -54,7 +54,10 @@ class Engine:
         with self.lock:
             rec = self.source.next()
             if rec is None:
-                self.finished = True
+                # Recorded data has ended. A live source (the rig) returns None only while it waits for its first
+                # reading, so keep asking.
+                if not getattr(self.source, "live", False):
+                    self.finished = True
                 return None
             self.clock += 1
             v = self.detector.observe(rec)

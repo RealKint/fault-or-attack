@@ -101,23 +101,48 @@ def main(argv: list[str] | None = None) -> None:
     mbg.add_argument("--modbus-port", type=int, default=5020, help="tank PLC port (default 5020; decoy = port + 1)")
     mbg.add_argument("--modbus-attack", choices=("scan", "pump", "fill", "flood"),
                      help="lab-only attack on the console started with --admin --modbus (run it in a second terminal)")
-    mbg.add_argument("--from", dest="from_ip", default="127.0.0.66",
-                     help="with --modbus-attack: the attacker's loopback address. 127.0.0.66 = an unknown machine "
-                          "(default); 127.0.0.1 = a compromised engineering workstation (a known host)")
+    mbg.add_argument("--from", dest="from_ip", default=None,
+                     help="the sender's own address. With --modbus-attack: 127.0.0.66 = an unknown machine "
+                          "(default); 127.0.0.1 = a compromised engineering workstation (a known host). "
+                          "With --fake-rig: send from this address (e.g. 127.0.0.66 to play a spoofer)")
     mbg.add_argument("--duration", type=float, default=90.0, help="with --modbus-attack: seconds to hold the attack")
+    rgg = p.add_argument_group("live rig (runlinc sends one reading a second over Wi-Fi)")
+    rgg.add_argument("--rig", action="store_true",
+                     help="with --admin: judge the live rig instead of the simulator; readings arrive on --rig-port")
+    rgg.add_argument("--rig-port", type=int, default=8810, help="port the rig sends its readings to (default 8810)")
+    rgg.add_argument("--rig-token", help="shared secret the rig must send with every reading (optional)")
+    rgg.add_argument("--rig-from", metavar="IP", help="only trust readings from this address (default: the first sender)")
+    rgg.add_argument("--rig-empty-cm", type=float,
+                     help="ultrasonic sensor to the tank bottom, in cm (if the rig sends distance_cm, not level)")
+    rgg.add_argument("--rig-full-cm", type=float, help="ultrasonic sensor to the 'full' mark, in cm")
+    rgg.add_argument("--fake-rig", nargs="?", const="http://127.0.0.1:8810/rig", metavar="URL",
+                     help="no hardware yet: send simulated rig readings to a console started with --admin --rig "
+                          "(add --fault/--attack for a scenario)")
     args = p.parse_args(argv)
     if args.modbus_attack:
         from .modbus.attacker import run as modbus_attack
+        from .modbus.lab import LOOPBACK_ATTACKER
         try:
             modbus_attack(args.modbus_attack, port=args.modbus_port, decoy_port=args.modbus_port + 1,
-                          source_ip=args.from_ip, duration=args.duration)
+                          source_ip=args.from_ip or LOOPBACK_ATTACKER, duration=args.duration)
         except (ValueError, ConnectionError) as e:
+            p.error(str(e))
+        except KeyboardInterrupt:
+            print("\nStopped.")
+        return
+    if args.fake_rig:
+        from .rig import fake_rig
+        try:
+            fake_rig(args.fake_rig, args.fault or args.attack, args.seed, args.from_ip, token=args.rig_token)
+        except ConnectionError as e:
             p.error(str(e))
         except KeyboardInterrupt:
             print("\nStopped.")
         return
     if args.modbus and not args.admin:
         p.error("--modbus goes with --admin: python \"FAULT OR ATTACK.py\" --admin --modbus")
+    if args.rig and not args.admin:
+        p.error("--rig goes with --admin: python \"FAULT OR ATTACK.py\" --admin --rig")
     if args.admin or args.make_sample:
         _admin(p, args, argv)
         return
@@ -274,10 +299,15 @@ def _admin(p: argparse.ArgumentParser, args: argparse.Namespace, argv: list[str]
     try:
         engine = build(cfg, args.replay_csv, parse_columns(args.columns), speed=speed,
                        backup=not args.no_backup, seed=args.seed, log_dir=None if args.no_log else DEFAULT_LOG_DIR,
-                       modbus_port=args.modbus_port if args.modbus else None)
+                       modbus_port=args.modbus_port if args.modbus else None,
+                       rig=None if not args.rig else {
+                           "port": args.rig_port, "token": args.rig_token, "trusted": args.rig_from,
+                           "empty_cm": args.rig_empty_cm, "full_cm": args.rig_full_cm,
+                           "record_dir": None if args.no_log else PROJECT_DIR / "rig_logs"})
     except OSError as e:
         p.error(f"cannot start: {e}" + (f" (is port {args.modbus_port} or {args.modbus_port + 1} already in use?)"
-                                         if args.modbus else ""))
+                                         if args.modbus else f" (is port {args.rig_port} already in use?)"
+                                         if args.rig else ""))
     except ValueError as e:
         p.error(str(e))
     try:

@@ -48,6 +48,13 @@ Theme: **safety for oil and gas critical infrastructure**.
     Decoy contact alone = UNKNOWN (a technician's scan can touch it); with a fault-like symptom within
     `fusion_window` = ATTACK. A one-off Modbus write is network evidence only for that second; after
     that the Control family carries the ATTACK verdict (Medium confidence).
+  - `rig.py` — live tabletop rig (`--admin --rig`): `RigSource` receives runlinc's once-a-second JSON
+    POST on port 8810 (`/rig`, CORS on, as in runlinc guide I15), trusts only the first sender (or
+    `--rig-from`), records every second to `rig_logs/` (git-ignored, replay with `--replay-csv`).
+    Readings from any other device are ignored and count as `new_devices` + `unknown_writes`.
+    `--fake-rig` sends simulator readings the same way. Rig code to paste: `docs/runlinc rig sender.md`.
+    Without an outflow meter the mass balance (and the float-switch witness that depends on it) is
+    off: see the README's Known limits and `tests/test_rig.py`.
 - `tests/` — `test_fault_or_attack.py`; expected outputs in `tests/golden/`; the first
   simulator kept for comparison in `tests/reference/original_simulator.py`.
 - `web/` — static website (story, two games, results, topology map). `index_v1_backup.html`
@@ -71,6 +78,8 @@ python "FAULT OR ATTACK.py" --eval 20         # accuracy over 20 seeds
 python "FAULT OR ATTACK.py" --admin           # control-room console in the browser
 python "FAULT OR ATTACK.py" --admin --modbus  # console + tank PLC on Modbus TCP 5020, decoy on 5021
 python "FAULT OR ATTACK.py" --modbus-attack scan   # second terminal: lab attack (scan|pump|fill|flood)
+python "FAULT OR ATTACK.py" --admin --rig     # console judging the live runlinc rig (readings on port 8810)
+python "FAULT OR ATTACK.py" --fake-rig        # second terminal: simulated rig readings, no hardware needed
 python "FAULT OR ATTACK.py" --web             # regenerate web/data.js
 python -m unittest discover -s tests          # tests (2 skip without matplotlib)
 python -m http.server 8765 --directory web    # serve the website locally

@@ -144,8 +144,7 @@ class CsvSource:
         self.columns = sorted(k for k in cols if k in VISIBLE_FIELDS)
         self.i = 0
         self.tick = 0
-        self.last_rx = cfg.start_level
-        self.duty_window: deque[float] = deque(maxlen=cfg.duty_window)
+        self.builder = RowBuilder(cfg)
 
     @property
     def finished(self) -> bool:
@@ -154,11 +153,32 @@ class CsvSource:
     def next(self) -> Record | None:
         if self.finished:
             return None
-        row, cfg = self.rows[self.i], self.cfg
+        row = self.rows[self.i]
         self.i += 1
+        rec = self.builder.build(row, self.i - 1)
+        self.tick = rec.tick
+        return rec
+
+    def describe(self) -> dict:
+        return {"kind": self.kind, "name": f"Recorded data: {self.path}", "rows": len(self.rows),
+                "columns": self.columns, "lab": False}
+
+
+class RowBuilder:
+    """Turns one row of visible readings (a dict of VISIBLE_FIELDS, any of them missing) into a Record. Missing columns
+    get a quiet default (no network events, power on, no site signals). The detector only ever sees what a control
+    room could see, so the hidden truth fields of the Record are filled with neutral values that nothing reads.
+    Shared by recorded data (CsvSource) and the live rig (rig.RigSource)."""
+
+    def __init__(self, cfg: Config):
+        self.cfg = cfg
+        self.last_rx = cfg.start_level
+        self.duty_window: deque[float] = deque(maxlen=cfg.duty_window)
+
+    def build(self, row: dict, default_tick: int) -> Record:
+        cfg = self.cfg
         get = lambda k, default: default if row.get(k) is None else row[k]   # noqa: E731
-        tick = get("tick", self.i - 1)
-        self.tick = tick
+        tick = get("tick", default_tick)
         sensor, sensor_b = row.get("sensor"), row.get("sensor_b")
         power_ok = get("power_ok", True)
         trusted, mismatch, a_lost = choose_reading(sensor, sensor_b, self.last_rx, cfg)
@@ -182,10 +202,6 @@ class CsvSource:
             interface=row.get("interface"), wall=row.get("wall"), it_alert=get("it_alert", False),
             decoy_hits=get("decoy_hits", 0), decoy_writes=get("decoy_writes", 0),
         )
-
-    def describe(self) -> dict:
-        return {"kind": self.kind, "name": f"Recorded data: {self.path}", "rows": len(self.rows),
-                "columns": self.columns, "lab": False}
 
 
 def write_sample_csv(path: str, cfg: Config, scenario: str | None, seed: int = 1, backup: bool = True,
