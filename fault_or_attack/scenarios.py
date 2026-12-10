@@ -188,6 +188,20 @@ PHYSICAL_SCENARIOS: dict[str, ScenarioInfo] = {
 }
 
 
+# Electrical faults that look like an attack. Scored separately (tests), not in the headline accuracy, so the
+# published numbers stay comparable. Simple on/off plant only: on the realistic plant the pump always runs.
+ELECTRICAL_SCENARIOS: dict[str, ScenarioInfo] = {
+    "relay": ScenarioInfo(
+        "Pump relay welded shut", "Electrical fault",
+        "The pump relay's contacts weld together while the pump is running (an arc when switching does it). From "
+        "then on the pump keeps running after the controller switches it OFF, and the tank overfills.",
+        "The pump never stopped: it was running when the controller said OFF and has not stopped since, and nothing "
+        "unusual happened on the network. An attacker forcing the pump can look the same, so network evidence "
+        "decides; with none, check the relay first.",
+    ),
+}
+
+
 # Physical events that can start part-way through another scenario (mixed cases). "b_fail" = backup sensor B
 # dies on its own, an ordinary instrument failure; "theft_fence" = a theft tap by someone who climbed the fence,
 # so no gate or badge record exists.
@@ -216,7 +230,8 @@ IT_SCENARIOS: dict[str, ScenarioInfo] = {
         kind="ATTACK"),
 }
 
-KNOWN_SCENARIOS: dict[str, ScenarioInfo] = {**SCENARIOS, **STRESS_ATTACKS, **PHYSICAL_SCENARIOS, **IT_SCENARIOS}
+KNOWN_SCENARIOS: dict[str, ScenarioInfo] = {**SCENARIOS, **STRESS_ATTACKS, **PHYSICAL_SCENARIOS, **IT_SCENARIOS,
+                                             **ELECTRICAL_SCENARIOS}
 
 
 SMART_ATTACKS = ("smart_replay", "stealth")    # added after the detector was first tuned

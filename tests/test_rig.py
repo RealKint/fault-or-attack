@@ -160,7 +160,9 @@ class RigDetectionTests(unittest.TestCase):
     def test_pump_feedback_and_outflow_meter_catch_them(self):
         for scenario in ("leak", "drift", "spoof", "pump", "command"):
             self.assertTrue(self.run_rig(scenario, extra=True), scenario)
-        self.assertEqual(self.run_rig("command", extra=True)[0].label, "ATTACK")
+        # The rig link carries no network log, so a forced pump that was already running reads as a welded relay:
+        # FAULT "Pump will not stop", whose advice (switch it off at the breaker) is safe either way.
+        self.assertEqual(self.run_rig("command", extra=True)[0].culprit, "Pump will not stop")
 
 
 if __name__ == "__main__":

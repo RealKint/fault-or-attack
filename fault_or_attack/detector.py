@@ -109,6 +109,9 @@ class FaultOrAttackDetector:
         self.last_it: int | None = None   # last second an office IT incident was open
         self.writes_since_it = False      # any foreign write to the controller since the IT incident began
         self.trouble_since_it = False     # any plant verdict at all since the IT incident began
+        # Pump running with no command: when it began, and how (see _pump_without_command)
+        self.uncmd_since: int | None = None
+        self.uncmd_failed_to_stop = False  # True: it was running on command and did not stop when switched OFF
 
     def observe(self, rec: Record) -> Verdict | None:
         cfg = self.cfg
@@ -120,6 +123,13 @@ class FaultOrAttackDetector:
             self.cusum_down = max(0.0, self.cusum_down - r - cfg.cusum_k)
         if rec.new_devices:
             self.last_new_device = rec.tick
+        if rec.pump_feedback and not rec.pump_cmd and rec.power_ok:
+            if self.uncmd_since is None:
+                prev = self.h[-2] if len(self.h) > 1 else None
+                self.uncmd_since = rec.tick
+                self.uncmd_failed_to_stop = prev is not None and prev.pump_feedback and prev.pump_cmd
+        else:
+            self.uncmd_since = None
         if rec.decoy_hits:
             if not self._decoy_recent(rec.tick):
                 self.decoy_total = 0                  # a new run of contacts: start counting again
@@ -692,12 +702,37 @@ class FaultOrAttackDetector:
             return self._v("ATTACK", "Command injection",
                            "The pump or valve received write commands from a host that is not the controller.")
 
+    def _network_quiet(self, tick: int) -> bool:
+        """No network or IT evidence recently: no foreign writes, no new device, no decoy contact, no IT incident."""
+        cfg = self.cfg
+        return not (any(r.unknown_writes for r in self.h[-cfg.fusion_window:])
+                    or (self.last_new_device is not None and tick - self.last_new_device <= cfg.fusion_window)
+                    or self._decoy_recent(tick)
+                    or (self.last_it is not None and tick - self.last_it <= cfg.it_window))
+
     def _pump_without_command(self):
         last = self.h[-2:]
-        if len(last) == 2 and all(r.pump_feedback and not r.pump_cmd and r.power_ok for r in last):
-            return self._v("ATTACK", "Unauthorised pump control",
-                           "The pump is running although the controller commanded it OFF. "
-                           "A failed pump stops; it cannot start itself.")
+        if not (len(last) == 2 and all(r.pump_feedback and not r.pump_cmd and r.power_ok for r in last)):
+            return None
+        tick = self.h[-1].tick
+        if self.uncmd_failed_to_stop and self._network_quiet(tick):
+            # It was running on command and simply did not stop when switched OFF: that is how a relay or contactor
+            # with welded contacts behaves. An attacker forcing a pump that was already running looks the same, so
+            # only a quiet network makes it a fault; any network evidence keeps it an attack.
+            return Verdict(tick, "FAULT", "Pump will not stop",
+                           f"The pump was running when the controller switched it OFF at second {self.uncmd_since}, "
+                           f"and it has not stopped in the {tick - self.uncmd_since + 1} s since. Nothing unusual "
+                           "happened on the network. That is how a pump relay or contactor with welded contacts "
+                           "behaves. An attacker forcing the pump can look the same, so it stays a fault only while "
+                           "the network stays quiet.",
+                           action="Make it safe first: switch the pump off at its breaker or isolator by hand, not "
+                                  "through the control system, and watch the level. Then check the pump relay or "
+                                  "contactor. If anything unusual shows on the network, treat it as an attack.")
+        how = "has kept it running since it was switched OFF" if self.uncmd_failed_to_stop else \
+            "started it although the controller commanded it OFF"
+        return self._v("ATTACK", "Unauthorised pump control",
+                       f"Something {how}. A failed pump stops and cannot start itself"
+                       + (", and the network shows foreign activity." if self.uncmd_failed_to_stop else "."))
 
     def _valve_tracking(self):
         """PID mode: a valve that moves AWAY from its command is being driven by someone else;

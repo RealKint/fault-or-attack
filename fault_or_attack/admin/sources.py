@@ -34,7 +34,8 @@ INT_FIELDS = {"tick", "packets", "unknown_writes", "new_devices", "decoy_hits", 
 
 # Scenarios offered in the lab panel, grouped the way an instructor thinks about them.
 LAB_GROUPS = {
-    "Equipment faults": ("drift", "stuck", "pump", "valve", "leak", "power", "maint_leak", "water", "thinning"),
+    "Equipment faults": ("drift", "stuck", "pump", "valve", "leak", "power", "relay", "maint_leak", "water",
+                         "thinning"),
     "Cyberattacks": ("spoof", "replay", "smart_replay", "stealth", "command", "dos", "forge"),
     "Physical (on site)": ("theft", "hand_valve", "bypass", "tamper_b", "drone", "corrosion"),
     "Office IT incidents": ("it_hit", "it_spread", "it_fault"),
@@ -89,6 +90,7 @@ class SimulatedSource:
         s.cfg.inject_at = s.tick + lead
         # Forget anything left over from an earlier drill.
         s.announced, s.replay_i, s.fake, s.twin, s.frozen = False, None, None, None, None
+        s.relay_welded = False
         s.stealth_offset = s.drift = 0.0
         info = KNOWN_SCENARIOS[key]
         self.drill = {"key": key, "name": info.name, "kind": info.kind, "mode": mode, "starts_at": s.cfg.inject_at,

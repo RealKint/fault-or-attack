@@ -16,7 +16,7 @@ from .learning import learn_from_normal
 from .live_demo import animate_live
 from .plant import TankSimulator
 from .plots import plot_all, plot_dashboard, plot_single
-from .scenarios import ATTACKS, FAULTS, MODES, REPLAYS, SCENARIOS
+from .scenarios import ATTACKS, ELECTRICAL_SCENARIOS, FAULTS, MODES, REPLAYS, SCENARIOS
 from .web_export import export_web
 
 
@@ -29,7 +29,8 @@ def _project_path(path: str) -> str:
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="Tank level control loop with injectable faults and cyberattacks, "
                                             "plus a FAULT-or-ATTACK detector.")
-    p.add_argument("--fault", choices=list(FAULTS), help="fault to inject")
+    p.add_argument("--fault", choices=list(FAULTS) + list(ELECTRICAL_SCENARIOS),
+                   help="fault to inject ('relay' = pump relay welded shut, simple plant only)")
     p.add_argument("--attack", choices=list(ATTACKS), help="cyberattack to launch")
     p.add_argument("--mode", choices=MODES, default="permanent", help="how long the fault or attack lasts")
     p.add_argument("--backup", action="store_true", help="add a second, healthy, hard-wired level sensor")

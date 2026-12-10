@@ -9,7 +9,8 @@ from statistics import mean
 from .config import Config
 from .detector import Verdict, diagnose, findings
 from .plant import Record, TankSimulator
-from .scenarios import ATTACKS, IT_SCENARIOS, MODES, PHYSICAL_SCENARIOS, SCENARIOS, SMART_ATTACKS, STRESS_ATTACKS
+from .scenarios import (ATTACKS, IT_SCENARIOS, KNOWN_SCENARIOS, MODES, PHYSICAL_SCENARIOS, SCENARIOS, SMART_ATTACKS,
+                        STRESS_ATTACKS)
 
 
 SEVERITY = {"ok": 0, "warn": 1, "danger": 2}
@@ -48,7 +49,7 @@ def _verdict_ok(key: str | None, verdict: Verdict | None, cfg: Config) -> bool:
     raised before the fault or attack started is a false alarm, even if its label matches."""
     if key is None:
         return verdict is None
-    return verdict is not None and verdict.tick >= cfg.inject_at and verdict.label == SCENARIOS[key].kind
+    return verdict is not None and verdict.tick >= cfg.inject_at and verdict.label == KNOWN_SCENARIOS[key].kind
 
 
 def _delay(verdict: Verdict | None, cfg: Config) -> str:
@@ -61,7 +62,7 @@ def _delay(verdict: Verdict | None, cfg: Config) -> str:
 def print_single(sim: TankSimulator, records: list[Record]) -> None:
     cfg = sim.cfg
     s = summarize(records, cfg)
-    info = SCENARIOS.get(sim.fault) if sim.fault else None
+    info = KNOWN_SCENARIOS.get(sim.fault) if sim.fault else None
     print()
     print(f"Scenario: {info.name if info else 'none (healthy)'}   |   duration: {sim.mode}   |   "
           f"backup sensor: {'on' if sim.backup_sensor else 'off'}")

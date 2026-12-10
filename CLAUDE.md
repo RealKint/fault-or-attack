@@ -55,6 +55,11 @@ Theme: **safety for oil and gas critical infrastructure**.
     `--fake-rig` sends simulator readings the same way. Rig code to paste: `docs/runlinc rig sender.md`.
     Without an outflow meter the mass balance (and the float-switch witness that depends on it) is
     off: see the README's Known limits and `tests/test_rig.py`.
+- Electrical fault `relay` (`scenarios.ELECTRICAL_SCENARIOS`, simple plant only, not in the headline
+  scores): pump relay welded shut. `detector._pump_without_command` tells "failed to stop" (running on
+  command, kept running after OFF) from "started by itself"; failed-to-stop with a quiet network
+  (`_network_quiet`) = FAULT "Pump will not stop", otherwise ATTACK. Added 10 Dec 2026; all six
+  evaluations (eval both plants, physical, stress, IT, 10 healthy hours) identical to main.
 - `tests/` — `test_fault_or_attack.py`; expected outputs in `tests/golden/`; the first
   simulator kept for comparison in `tests/reference/original_simulator.py`.
 - `web/` — static website (story, two games, results, topology map). `index_v1_backup.html`

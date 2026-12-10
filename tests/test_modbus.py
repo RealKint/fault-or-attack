@@ -129,15 +129,38 @@ class LabTests(unittest.TestCase):
         self.assertIn(("ATTACK", "Unauthorised pump control"), self.labels())
         self.assertEqual(self.verdicts[-1].confidence, "Medium")
 
-    def test_known_host_pump_write_is_caught_by_the_physics(self):
-        """A compromised engineering workstation: a known host, so no network alarm. The pump runs although the
-        controller says OFF, and that is still caught."""
+    def wait_for_pump(self, running: bool):
+        for _ in range(300):
+            r = self.tick(1)[0]
+            if r.pump_cmd == running and r.pump_feedback == running:
+                self.verdicts.clear()
+                return
+        self.fail("the pump never reached that state")
+
+    def test_known_host_starting_the_pump_is_an_attack(self):
+        """A compromised engineering workstation (a known host, so no network alarm) starts the pump while the
+        controller has it OFF. A pump cannot start itself, so the physics still says ATTACK."""
+        self.wait_for_pump(False)
         with self.client("127.0.0.1") as c:
             c.write_coil(0, True)
-            recs = self.tick(60)
+            recs = self.tick(30)
             c.write_coil(0, False)
         self.assertEqual(sum(r.unknown_writes + r.new_devices for r in recs), 0)
-        self.assertTrue(any(v.label == "ATTACK" for v in self.verdicts), self.labels())
+        self.assertEqual((self.verdicts[0].label, self.verdicts[0].culprit), ("ATTACK", "Unauthorised pump control"))
+
+    def test_known_host_forcing_a_running_pump_looks_like_a_welded_relay(self):
+        """Known limit: the same workstation forces the pump while it is already running. When the controller
+        switches it OFF it keeps running, exactly like a relay with welded contacts, and the network is quiet. The
+        detector says FAULT 'Pump will not stop' and tells the operator to switch the pump off at its breaker first,
+        which is the safe move whichever it is."""
+        self.wait_for_pump(True)
+        with self.client("127.0.0.1") as c:
+            c.write_coil(0, True)
+            self.tick(60)
+            c.write_coil(0, False)
+        first = self.verdicts[0]
+        self.assertEqual((first.label, first.culprit), ("FAULT", "Pump will not stop"))
+        self.assertIn("breaker", first.action)
 
     def test_fill_level_write_overfills_and_is_an_attack(self):
         with self.client() as c:

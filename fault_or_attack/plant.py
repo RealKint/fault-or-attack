@@ -192,6 +192,7 @@ class TankSimulator:
         self.probe_requested = False            # the detector asked for a probe
         # Set from outside by the Modbus lab (fault_or_attack/modbus): real network writes acting on the plant.
         self.forced = False                     # someone wrote "pump ON" over Modbus: the pump runs whatever the controller says
+        self.relay_welded = False               # electrical fault "relay": the pump relay's contacts are welded shut
         self.extra_loss = 0.0                   # share of sensor messages the PLC drops because it is flooded with requests
 
     def _noise(self, which: str = "a") -> float:
@@ -385,6 +386,10 @@ class TankSimulator:
             pump_really_runs = self.cmd_out
             if f == "pump":
                 pump_really_runs = False
+            if f == "relay" and self.cmd_out:
+                self.relay_welded = True            # contacts weld while carrying the motor current
+            if self.relay_welded and f == "relay":
+                pump_really_runs = True             # the relay cannot open: the pump runs whatever the controller says
             if self.forced or f in ("command", "forge", "tamper_b", "hand_valve", *REPLAYS):
                 pump_really_runs = True             # the attacker (or someone at the pump) forces it ON
             if not power_ok:
