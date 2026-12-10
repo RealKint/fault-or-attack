@@ -22,6 +22,7 @@ FAMILY = {
     "_site_switches": WITNESS, "_physical_damage": WITNESS, "_power": WITNESS, "_hardwired_witness": WITNESS,
     "_drift_vs_backup": WITNESS, "_wall_thinning": WITNESS, "_water_layer": WITNESS, "_bund_leak": WITNESS,
     "_network": NETWORK, "_it_spread": NETWORK, "_foreign_writes": NETWORK, "_it_only": NETWORK,
+    "_decoy_contact": NETWORK,
     "_pump_without_command": CONTROL, "_valve_tracking": CONTROL, "_control_law": CONTROL,
     "_probe_echo": CONTROL, "_ignores_valve": CONTROL, "_pump_no_run": CONTROL,
 }
@@ -56,8 +57,8 @@ class FaultOrAttackDetector:
     """Watches only what a real control room can see, one second at a time.
 
     Allowed: sensor A, backup sensor B, pump command, motor feedback, outflow meter,
-    power monitor, network packet count, unknown-host writes, new network devices, the
-    controller's own probe schedule and the operator's screen alarm.
+    power monitor, network packet count, unknown-host writes, new network devices, contacts
+    with the decoy PLC, the controller's own probe schedule and the operator's screen alarm.
     Not allowed: the real level, the plant-truth tone/status, whether the pump really
     delivered water, run_duty, or the fault_active flag. Those are the simulator's secrets.
 
@@ -74,6 +75,9 @@ class FaultOrAttackDetector:
         self.replay_streak = 0                    # seconds in a row the match kept following the same recording
         self.cusum_up = self.cusum_down = 0.0     # two-sided CUSUM of the mass-balance error
         self.last_new_device: int | None = None   # when a never-seen-before device last appeared
+        self.last_decoy: int | None = None        # when the decoy PLC was last contacted (Modbus lab)
+        self.last_decoy_write: int | None = None  # when someone last tried to WRITE to the decoy
+        self.decoy_total = 0                      # decoy contacts in the current run of contacts
         self.episode_start: int | None = None     # second the current problem began (first verdict after quiet)
         self.last_alarm: int | None = None        # last second the detector said anything at all
         self.steady_label: str | None = None      # confidence: the firm answer being given ...
@@ -116,6 +120,13 @@ class FaultOrAttackDetector:
             self.cusum_down = max(0.0, self.cusum_down - r - cfg.cusum_k)
         if rec.new_devices:
             self.last_new_device = rec.tick
+        if rec.decoy_hits:
+            if not self._decoy_recent(rec.tick):
+                self.decoy_total = 0                  # a new run of contacts: start counting again
+            self.last_decoy = rec.tick
+            self.decoy_total += rec.decoy_hits
+        if rec.decoy_writes:
+            self.last_decoy_write = rec.tick
         if rec.door and not rec.work_order:
             self.last_unplanned = rec.tick
         if rec.tamper and not rec.work_order:
@@ -149,7 +160,8 @@ class FaultOrAttackDetector:
                  self._replay, self._probe_echo, self._ignores_valve, self._physics_violation,
                  self._hardwired_witness, self._pump_no_run,
                  self._outflow_high, self._flatline, self._freezing, self._drift_vs_backup, self._mass_balance,
-                 self._slow_balance, self._wall_thinning, self._water_layer, self._bund_leak, self._it_only)
+                 self._slow_balance, self._wall_thinning, self._water_layer, self._bund_leak, self._decoy_contact,
+                 self._it_only)
         for i, rule in enumerate(rules):
             raw = rule()
             if raw:
@@ -198,6 +210,8 @@ class FaultOrAttackDetector:
             if fused.label != r_raw.label:          # fusion turned it into an attack or an on-site cause
                 if fused.label == "ATTACK" and self.last_it is not None and tick - self.last_it <= cfg.it_window:
                     support.setdefault(NETWORK, f"an office IT incident has been open since second {self.it_since}")
+                elif fused.label == "ATTACK" and self._decoy_recent(tick):
+                    support.setdefault(NETWORK, f"the decoy PLC was contacted at second {self.last_decoy}")
                 elif fused.label == "ATTACK":
                     support.setdefault(NETWORK, f"a never-seen-before device joined the control network at second "
                                                 f"{self.last_new_device}")
@@ -258,7 +272,8 @@ class FaultOrAttackDetector:
         cfg = self.cfg
         since = v.tick - self.last_unplanned
         network = (self.last_new_device is not None and v.tick - self.last_new_device <= cfg.access_window) \
-            or any(r.unknown_writes for r in self.h[-cfg.access_window:])
+            or any(r.unknown_writes for r in self.h[-cfg.access_window:]) \
+            or (self.last_decoy is not None and v.tick - self.last_decoy <= cfg.access_window)
         if network:
             return v
         if since > cfg.access_window:
@@ -284,6 +299,14 @@ class FaultOrAttackDetector:
                            f"It looks like '{v.culprit.lower()}', but an office IT incident has been open since second "
                            f"{self.it_since}. Treat it as the attack reaching the plant until a technician rules that "
                            "out on site.")
+        if v.label == "FAULT" and self._decoy_recent(v.tick):
+            # Nothing in the plant is set up to talk to the decoy, so a contact means someone is exploring the
+            # control network. On its own that is only a warning (see _decoy_contact); together with a symptom it
+            # is treated like a new device: an attack in disguise until ruled out.
+            return Verdict(v.tick, "ATTACK", "Disguised attack",
+                           f"It looks like '{v.culprit.lower()}', but the decoy PLC was contacted "
+                           f"{v.tick - self.last_decoy} s ago. Nothing in the plant should ever talk to it, and "
+                           "worn-out equipment does not scan the network.")
         if v.label != "FAULT" or self.last_new_device is None:
             return v
         since = v.tick - self.last_new_device
@@ -637,6 +660,32 @@ class FaultOrAttackDetector:
                        f"An office IT incident has been open for {r.tick - self.it_since} s. Since then every plant "
                        "check has passed: the water balance closes, the sensors agree, no new device has joined the "
                        "control network and nothing foreign has written to the controller. The plant is not affected.")
+
+    def _decoy_recent(self, tick: int) -> bool:
+        return self.last_decoy is not None and 0 <= tick - self.last_decoy <= self.cfg.fusion_window
+
+    def _decoy_contact(self):
+        """The decoy PLC (Modbus lab) was contacted and the plant itself looks fine. Strong evidence that someone is
+        exploring the control network, but not proof of an attack on its own: a technician's network scan or a
+        misconfigured device can touch it too. So it is an early warning (UNKNOWN), never ATTACK by itself."""
+        tick = self.h[-1].tick
+        if not self._decoy_recent(tick):
+            return None
+        wrote = self.last_decoy_write is not None and tick - self.last_decoy_write <= self.cfg.fusion_window
+        if wrote:
+            culprit = "Write attempt on the decoy PLC"
+            reason = (f"Someone tried to WRITE to the decoy PLC at second {self.last_decoy_write}. Nothing in the plant "
+                      "is set up to talk to it, and a scan alone does not write. The real plant shows no symptom yet.")
+            action = ("Find the machine that wrote to the decoy now. If nobody can name it, treat it as an attack: call "
+                      "the cybersecurity team, report to BruCERT, and watch the real plant closely.")
+        else:
+            culprit = "Decoy PLC contacted"
+            reason = (f"The decoy PLC has been contacted {self.decoy_total} time(s), last at second {self.last_decoy}. "
+                      "Nothing in the plant is set up to talk to it, so someone or something is exploring the control "
+                      "network. The real plant shows no symptom.")
+            action = ("Ask whether a technician is running a planned network scan. If not, find the machine and call "
+                      "the cybersecurity team before it reaches a real controller.")
+        return Verdict(tick, "UNKNOWN", culprit, reason, action=action)
 
     def _foreign_writes(self):
         if self.h[-1].unknown_writes:

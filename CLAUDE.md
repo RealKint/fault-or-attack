@@ -41,6 +41,13 @@ Theme: **safety for oil and gas critical infrastructure**.
   - `live_demo.py`, `plots.py` — animated demo and graphs (need matplotlib).
   - `web_export.py` — writes `web/data.js` (`--web`).
   - `cli.py` — argument parsing and menu.
+  - `modbus/` — Modbus lab (standard library, loopback only): `protocol.py` (Modbus TCP server and
+    client), `lab.py` (`ModbusSource`: the console's tank with its PLC on port 5020 and a decoy PLC on
+    5021; network activity becomes `packets`/`unknown_writes`/`new_devices`/`decoy_hits`),
+    `attacker.py` (`--modbus-attack scan|pump|fill|flood`, refuses non-loopback targets).
+    Decoy contact alone = UNKNOWN (a technician's scan can touch it); with a fault-like symptom within
+    `fusion_window` = ATTACK. A one-off Modbus write is network evidence only for that second; after
+    that the Control family carries the ATTACK verdict (Medium confidence).
 - `tests/` — `test_fault_or_attack.py`; expected outputs in `tests/golden/`; the first
   simulator kept for comparison in `tests/reference/original_simulator.py`.
 - `web/` — static website (story, two games, results, topology map). `index_v1_backup.html`
@@ -62,6 +69,8 @@ python "FAULT OR ATTACK.py" --attack replay   # one attack and the verdict
 python "FAULT OR ATTACK.py" --mystery         # live demo of a hidden scenario
 python "FAULT OR ATTACK.py" --eval 20         # accuracy over 20 seeds
 python "FAULT OR ATTACK.py" --admin           # control-room console in the browser
+python "FAULT OR ATTACK.py" --admin --modbus  # console + tank PLC on Modbus TCP 5020, decoy on 5021
+python "FAULT OR ATTACK.py" --modbus-attack scan   # second terminal: lab attack (scan|pump|fill|flood)
 python "FAULT OR ATTACK.py" --web             # regenerate web/data.js
 python -m unittest discover -s tests          # tests (2 skip without matplotlib)
 python -m http.server 8765 --directory web    # serve the website locally

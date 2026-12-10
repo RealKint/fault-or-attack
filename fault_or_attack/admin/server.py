@@ -3,6 +3,7 @@
     python "FAULT OR ATTACK.py" --admin [--realistic] [--speed 1] [--port 8800] [--password SECRET]
     python "FAULT OR ATTACK.py" --admin --replay-csv plant.csv [--columns sensor=LIT101,pump_cmd=P101]
     python "FAULT OR ATTACK.py" --admin --make-sample sample.csv [--attack spoof]
+    python "FAULT OR ATTACK.py" --admin --modbus [--modbus-port 5020]   (the tank's PLC on real Modbus TCP)
 
 By default it listens on this computer only (127.0.0.1). To let other computers on the network see it, add
 --host 0.0.0.0, and then always set --password too.
@@ -171,9 +172,18 @@ def make_handler(engine: Engine, password: str | None):
 
 
 def build(cfg: Config, replay_csv: str | None = None, columns: dict | None = None, speed: float = 1.0,
-          backup: bool = True, seed: int = 1, log_dir: Path | None = None) -> Engine:
+          backup: bool = True, seed: int = 1, log_dir: Path | None = None,
+          modbus_port: int | None = None) -> Engine:
     from .sources import CsvSource, SimulatedSource
-    source = CsvSource(replay_csv, cfg, columns) if replay_csv else SimulatedSource(cfg, backup=backup, seed=seed)
+    if modbus_port is not None:
+        if replay_csv:
+            raise ValueError("--modbus serves the simulated tank; it cannot be combined with --replay-csv")
+        from ..modbus.lab import ModbusSource
+        source = ModbusSource(cfg, backup=backup, seed=seed, port=modbus_port, decoy_port=modbus_port + 1)
+    elif replay_csv:
+        source = CsvSource(replay_csv, cfg, columns)
+    else:
+        source = SimulatedSource(cfg, backup=backup, seed=seed)
     engine = Engine(source, cfg, IncidentLog(log_dir), speed=speed)
     return engine
 
@@ -200,7 +210,12 @@ def serve(engine: Engine, host: str = "127.0.0.1", port: int = 8800, password: s
     engine.start()
     shown = "127.0.0.1" if host in ("0.0.0.0", "::") else host
     print(f"Fault or Attack console: http://{shown}:{port}")
-    print(f"  data:   {engine.source.describe()['name']}")
+    info = engine.source.describe()
+    print(f"  data:   {info['name']}")
+    if "modbus" in info:
+        m = info["modbus"]
+        print(f"  modbus: tank PLC {m['plant']}, decoy PLC {m['decoy']}, known hosts {', '.join(m['known_hosts'])}")
+        print('  try:    python "FAULT OR ATTACK.py" --modbus-attack scan   (in a second terminal)')
     if engine.log.log_path:
         print(f"  audit log: {engine.log.log_path}")
     print("  Ctrl+C to stop.")
@@ -211,6 +226,8 @@ def serve(engine: Engine, host: str = "127.0.0.1", port: int = 8800, password: s
     finally:
         engine.stop()
         httpd.server_close()
+        if hasattr(engine.source, "close"):
+            engine.source.close()
 
 
 DEFAULT_LOG_DIR = PROJECT_DIR / "admin_logs"

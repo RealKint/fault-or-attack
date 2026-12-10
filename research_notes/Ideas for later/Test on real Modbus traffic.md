@@ -1,5 +1,7 @@
 # Idea for later: test the detector on real Modbus traffic
 
+*Update 10 December 2026: a first step is built (no VMs): `--admin --modbus` serves the tank's PLC over real Modbus TCP with a decoy PLC, and `--modbus-attack` runs lab attacks against it (see `fault_or_attack/modbus/`). OpenPLC, Malcolm and GRFICSv2 below are still not started.*
+
 *Saved 23 November 2026. Not started. Source: the "Defending Oil and Gas Plants, Shift by Shift" research report (free OT toolkit section), plus a discussion of how to apply it here.*
 
 ## Why

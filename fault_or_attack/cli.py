@@ -94,7 +94,30 @@ def main(argv: list[str] | None = None) -> None:
     adm.add_argument("--no-backup", action="store_true",
                      help="with --admin: simulate a tank WITHOUT backup sensor B (it is fitted by default)")
     adm.add_argument("--no-log", action="store_true", help="with --admin: do not write the audit log to admin_logs/")
+    mbg = p.add_argument_group("Modbus lab (real Modbus TCP on this laptop only)")
+    mbg.add_argument("--modbus", action="store_true",
+                     help="with --admin: the tank's PLC also answers real Modbus TCP on --modbus-port, with a decoy "
+                          "PLC on the next port")
+    mbg.add_argument("--modbus-port", type=int, default=5020, help="tank PLC port (default 5020; decoy = port + 1)")
+    mbg.add_argument("--modbus-attack", choices=("scan", "pump", "fill", "flood"),
+                     help="lab-only attack on the console started with --admin --modbus (run it in a second terminal)")
+    mbg.add_argument("--from", dest="from_ip", default="127.0.0.66",
+                     help="with --modbus-attack: the attacker's loopback address. 127.0.0.66 = an unknown machine "
+                          "(default); 127.0.0.1 = a compromised engineering workstation (a known host)")
+    mbg.add_argument("--duration", type=float, default=90.0, help="with --modbus-attack: seconds to hold the attack")
     args = p.parse_args(argv)
+    if args.modbus_attack:
+        from .modbus.attacker import run as modbus_attack
+        try:
+            modbus_attack(args.modbus_attack, port=args.modbus_port, decoy_port=args.modbus_port + 1,
+                          source_ip=args.from_ip, duration=args.duration)
+        except (ValueError, ConnectionError) as e:
+            p.error(str(e))
+        except KeyboardInterrupt:
+            print("\nStopped.")
+        return
+    if args.modbus and not args.admin:
+        p.error("--modbus goes with --admin: python \"FAULT OR ATTACK.py\" --admin --modbus")
     if args.admin or args.make_sample:
         _admin(p, args, argv)
         return
@@ -250,8 +273,12 @@ def _admin(p: argparse.ArgumentParser, args: argparse.Namespace, argv: list[str]
         p.error("--speed must be between 0.1 and 50 for the console")
     try:
         engine = build(cfg, args.replay_csv, parse_columns(args.columns), speed=speed,
-                       backup=not args.no_backup, seed=args.seed, log_dir=None if args.no_log else DEFAULT_LOG_DIR)
-    except (ValueError, OSError) as e:
+                       backup=not args.no_backup, seed=args.seed, log_dir=None if args.no_log else DEFAULT_LOG_DIR,
+                       modbus_port=args.modbus_port if args.modbus else None)
+    except OSError as e:
+        p.error(f"cannot start: {e}" + (f" (is port {args.modbus_port} or {args.modbus_port + 1} already in use?)"
+                                         if args.modbus else ""))
+    except ValueError as e:
         p.error(str(e))
     try:
         serve(engine, args.host, args.port, args.password)

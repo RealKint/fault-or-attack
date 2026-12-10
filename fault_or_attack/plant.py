@@ -80,6 +80,9 @@ class Record:
     interface: float | None = None  # hard-wired water-interface probe: height of the water layer, % of tank
     wall: float | None = None   # hard-wired electrical-resistance corrosion probe: corrosion allowance left, %
     it_alert: bool = False      # the office IT security team has an open incident (e.g. ransomware on office PCs)
+    # Decoy PLC (Modbus lab only): a fake device nothing in the plant should ever talk to.
+    decoy_hits: int = 0         # connections and requests the decoy received this second
+    decoy_writes: int = 0       # of those, write requests (someone trying to change something)
 
 
 def screen_alarm(trusted: float, power_ok: bool, mismatch: bool, a_lost: bool, backup: bool,
@@ -187,6 +190,9 @@ class TankSimulator:
         self.valve_model = equilibrium          # where it would be if only the controller drove it
         self.last_probe_end = -10_000
         self.probe_requested = False            # the detector asked for a probe
+        # Set from outside by the Modbus lab (fault_or_attack/modbus): real network writes acting on the plant.
+        self.forced = False                     # someone wrote "pump ON" over Modbus: the pump runs whatever the controller says
+        self.extra_loss = 0.0                   # share of sensor messages the PLC drops because it is flooded with requests
 
     def _noise(self, which: str = "a") -> float:
         fresh = (self.rng.random() - 0.5) * 2 * self.cfg.sensor_noise
@@ -305,7 +311,8 @@ class TankSimulator:
         # --- the control network between sensor A and the controller ---
         # (a careful attacker rounds forged values to the sensor's resolution too)
         reading_a = self._quantize(self._attack_sensor_data(f, reading_a))
-        lost = f == "dos" and self.net_rng.random() < cfg.dos_loss
+        lost = (f == "dos" and self.net_rng.random() < cfg.dos_loss) or \
+            (self.extra_loss > 0 and self.net_rng.random() < self.extra_loss)
         if not power_ok:
             packets = 0
         else:
@@ -346,7 +353,7 @@ class TankSimulator:
                     self.last_probe_end = self.tick
             valve_cmd = 0.0 if (probing or not power_ok) else self.u
             self.cmd_out = power_ok
-            forced = f in ("command", "forge", "tamper_b", "hand_valve", *REPLAYS)   # someone forces the valve wide open
+            forced = self.forced or f in ("command", "forge", "tamper_b", "hand_valve", *REPLAYS)   # someone forces the valve wide open
             self.valve_real += cfg.valve_lag * ((100.0 if forced else valve_cmd) - self.valve_real)
             self.valve_model += cfg.valve_lag * (valve_cmd - self.valve_model)
             # Replay malware reports where the valve SHOULD be, hiding that it is wide open.
@@ -378,7 +385,7 @@ class TankSimulator:
             pump_really_runs = self.cmd_out
             if f == "pump":
                 pump_really_runs = False
-            if f in ("command", "forge", "tamper_b", "hand_valve", *REPLAYS):
+            if self.forced or f in ("command", "forge", "tamper_b", "hand_valve", *REPLAYS):
                 pump_really_runs = True             # the attacker (or someone at the pump) forces it ON
             if not power_ok:
                 pump_really_runs = False

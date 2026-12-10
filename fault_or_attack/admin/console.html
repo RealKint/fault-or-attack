@@ -359,9 +359,10 @@ function setConn(ok) {
 /* ---------- render ---------- */
 function render() {
   const s = S;
-  $("src").textContent = s.source.kind === "simulated" ? "SIMULATED PLANT" : "RECORDED DATA";
+  $("src").textContent = s.source.kind === "simulated" ? "SIMULATED PLANT" : s.source.kind === "modbus" ? "SIMULATED PLANT · MODBUS" : "RECORDED DATA";
   $("src").title = s.source.name;
-  $("src-detail").textContent = s.source.name + (s.source.kind === "recorded" ? ` · ${s.source.rows} rows · columns: ${s.source.columns.join(", ")}` : (s.source.backup_sensor ? " · backup sensor B fitted" : " · no backup sensor B"));
+  const mbLast = s.source.modbus && s.source.modbus.events.length ? ` · last Modbus event: ${s.source.modbus.events[s.source.modbus.events.length - 1]}` : "";
+  $("src-detail").textContent = s.source.name + (s.source.kind === "recorded" ? ` · ${s.source.rows} rows · columns: ${s.source.columns.join(", ")}` : (s.source.backup_sensor ? " · backup sensor B fitted" : " · no backup sensor B")) + (s.source.modbus ? ` · decoy PLC ${s.source.modbus.decoy}` + mbLast : "");
   $("clock").textContent = s.tick == null ? "waiting for data" : `second ${s.tick} · ${s.speed}×`;
   $("lab").hidden = !s.source.lab;
   renderBanner(s);
