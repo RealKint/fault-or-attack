@@ -119,13 +119,34 @@ def main(argv: list[str] | None = None) -> None:
     rgg.add_argument("--fake-rig", nargs="?", const="http://127.0.0.1:8810/rig", metavar="URL",
                      help="no hardware yet: send simulated rig readings to a console started with --admin --rig "
                           "(add --fault/--attack for a scenario)")
+    hkg = p.add_argument_group("hacker laptop (attack a control system over your own Wi-Fi)")
+    hkg.add_argument("--hacker", nargs="?", const="127.0.0.1", metavar="IP",
+                     help="open the hacker menu against a control laptop at IP (default 127.0.0.1, this laptop)")
+    hkg.add_argument("--do", dest="hacker_do",
+                     choices=("probe", "read", "pump-on", "pump-off", "overfill", "reset-fill", "flood", "spoof",
+                              "auto"),
+                     help="with --hacker: run one action and exit instead of opening the menu")
+    hkg.add_argument("--level", type=float, default=98.0,
+                     help="with --hacker --do overfill/spoof: the fake level in %% (default 98)")
     args = p.parse_args(argv)
+    if args.hacker:
+        from .hacker import do as hacker_do, menu as hacker_menu
+        try:
+            if args.hacker_do:
+                hacker_do(args.hacker_do, args.hacker, modbus_port=args.modbus_port, rig_port=args.rig_port,
+                          level=args.level)
+            else:
+                hacker_menu(args.hacker, modbus_port=args.modbus_port, rig_port=args.rig_port)
+        except (ValueError, OSError) as e:
+            p.error(str(e))
+        except KeyboardInterrupt:
+            print("\nStopped.")
+        return
     if args.modbus_attack:
         from .modbus.attacker import run as modbus_attack
-        from .modbus.lab import LOOPBACK_ATTACKER
         try:
             modbus_attack(args.modbus_attack, port=args.modbus_port, decoy_port=args.modbus_port + 1,
-                          source_ip=args.from_ip or LOOPBACK_ATTACKER, duration=args.duration)
+                          source_ip=args.from_ip, duration=args.duration)
         except (ValueError, ConnectionError) as e:
             p.error(str(e))
         except KeyboardInterrupt:

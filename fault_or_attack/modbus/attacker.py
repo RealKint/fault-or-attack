@@ -5,12 +5,15 @@
     python "FAULT OR ATTACK.py" --modbus-attack fill     raise the fill level to 98 %, then put it back
     python "FAULT OR ATTACK.py" --modbus-attack flood    send far more requests than the PLC can answer
 
-By default the attacks come from 127.0.0.66, a second address on this same laptop, so the console sees them as
-a different machine. --from 127.0.0.1 plays a compromised engineering workstation (a KNOWN host) instead:
-the network check then stays quiet, and the physics checks have to catch it.
+On one laptop (default target 127.0.0.1) the attacks come from 127.0.0.66, a second address on the same laptop,
+so the console sees them as a different machine. --from 127.0.0.1 plays a compromised engineering workstation
+(a KNOWN host) instead: the network check then stays quiet, and the physics checks have to catch it.
 
-Safety: this only ever talks to this computer's own loopback addresses (127.x.x.x). It refuses anything else.
-Never point attack tools at real equipment or at networks you do not own.
+For the two-laptop demo, give the control laptop's Wi-Fi address as the target (e.g. 192.168.1.50); the attack
+then comes from this laptop's own address automatically. See fault_or_attack/hacker.py for the hacker laptop's menu.
+
+Safety: the target must be this laptop (127.x.x.x) or a private-LAN address (192.168.x.x, 10.x.x.x, 172.16-31.x).
+Public internet addresses are always refused. Attack only your own control laptop, on a network you own.
 """
 
 from __future__ import annotations
@@ -25,11 +28,23 @@ from .lab import LOOPBACK_ATTACKER
 ATTACKS = ("scan", "pump", "fill", "flood")
 
 
-def _loopback(address: str) -> bool:
+def _is_loopback(address: str) -> bool:
     try:
         return ipaddress.ip_address(address).is_loopback
     except ValueError:
         return address == "localhost"
+
+
+def allowed_target(address: str) -> bool:
+    """A target the demo may attack: this laptop (loopback) or a private-LAN address (your own Wi-Fi).
+    Any public internet address is refused, so these tools can never reach the wider world."""
+    if address == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_private
 
 
 def _level(value: int) -> str:
@@ -37,13 +52,20 @@ def _level(value: int) -> str:
 
 
 def run(kind: str, host: str = "127.0.0.1", port: int = 5020, decoy_port: int = 5021,
-        source_ip: str = LOOPBACK_ATTACKER, duration: float = 90.0, say=print) -> None:
+        source_ip: str | None = None, duration: float = 90.0, say=print) -> None:
     if kind not in ATTACKS:
         raise ValueError(f"Unknown Modbus attack {kind!r}. Choose from {list(ATTACKS)}")
-    if not _loopback(host) or not _loopback(source_ip):
-        raise ValueError("Lab only: the target and --from must both be loopback addresses (127.x.x.x). "
-                         "This tool never talks to real equipment.")
-    say(f"Lab attacker at {source_ip} -> tank PLC {host}:{port}")
+    if not allowed_target(host):
+        raise ValueError(f"Refusing to attack {host!r}: the target must be this laptop (127.x.x.x) or a private-LAN "
+                         "address (192.168.x.x, 10.x.x.x, 172.16-31.x). Public internet addresses are refused. "
+                         "Attack only your own control laptop.")
+    if source_ip is None:
+        # On one laptop, come from 127.0.0.66 so the console sees a different machine. Across the network, the
+        # OS uses this laptop's own address.
+        source_ip = LOOPBACK_ATTACKER if _is_loopback(host) else None
+    elif not allowed_target(source_ip):
+        raise ValueError(f"--from {source_ip!r} must be this laptop or a private-LAN address.")
+    say(f"Attacker at {source_ip or 'this machine'} -> tank PLC {host}:{port}")
 
     try:
         plc = mb.Client(host, port, source_ip)

@@ -229,11 +229,19 @@ class LabTests(unittest.TestCase):
 
 
 class AttackerSafetyTests(unittest.TestCase):
-    def test_refuses_anything_but_loopback(self):
-        for target, source in (("192.168.1.10", LOOPBACK_ATTACKER), ("127.0.0.1", "10.0.0.5"),
-                               ("plc.example.com", LOOPBACK_ATTACKER)):
+    def test_refuses_public_internet_targets(self):
+        for target in ("8.8.8.8", "1.1.1.1", "plc.example.com"):
             with self.assertRaises(ValueError):
-                attack("scan", host=target, source_ip=source, say=lambda _: None)
+                attack("scan", host=target, say=lambda _: None)
+
+    def test_refuses_a_public_source_address(self):
+        with self.assertRaises(ValueError):
+            attack("scan", host="127.0.0.1", source_ip="8.8.8.8", say=lambda _: None)
+
+    def test_a_private_lan_target_is_allowed_through_the_guard(self):
+        # Allowed by the guard (own Wi-Fi), so it gets as far as trying to connect, not a ValueError refusal.
+        with self.assertRaises(ConnectionError):
+            attack("scan", host="192.168.199.199", port=5399, say=lambda _: None)
 
 
 if __name__ == "__main__":

@@ -78,6 +78,20 @@ Only a `sensor` column (sensor A, in %) is required. The others the detector can
 
 **Sharing it on a network.** It listens on this computer only. `--host 0.0.0.0 --password SECRET` lets other computers in the room open it; it refuses to do that without a password. The password travels unencrypted (plain HTTP), so use it only on a lab network you trust.
 
+## Two-laptop demo: control room vs hacker
+
+One laptop runs the control room; a second laptop is the attacker. On the same Wi-Fi:
+
+```bash
+# control laptop
+python "FAULT OR ATTACK.py" --admin --modbus          # add --rig to also accept live rig readings
+
+# hacker laptop (use the control laptop's Wi-Fi address)
+python "FAULT OR ATTACK.py" --hacker 192.168.1.50
+```
+
+The hacker gets a menu: find the control system, read the PLC (no password needed), force the pump, overfill the tank, flood the PLC, and spoof a rig reading. The control room shows **ATTACK** as it happens. The attack tools refuse any target that is not this laptop or a private-LAN address, so they can never reach the internet; attack only your own control laptop. Full script and troubleshooting: `docs/two-laptop demo.md`. You can rehearse it all on one laptop with `python "FAULT OR ATTACK.py" --hacker` (targets 127.0.0.1).
+
 ## The website
 
 `web/` is a static site with the story, two games (find the leaking pipe, then fault or attack?), the results and a topology map. Open `web/index.html` in a browser, or serve the folder:

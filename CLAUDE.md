@@ -55,6 +55,10 @@ Theme: **safety for oil and gas critical infrastructure**.
     `--fake-rig` sends simulator readings the same way. Rig code to paste: `docs/runlinc rig sender.md`.
     Without an outflow meter the mass balance (and the float-switch witness that depends on it) is
     off: see the README's Known limits and `tests/test_rig.py`.
+  - `hacker.py` — the hacker laptop's menu (`--hacker [IP]`, or `--hacker IP --do <action>`): probe, read the
+    PLC, force the pump, overfill, flood (Modbus), and spoof a rig reading. Reuses `modbus/attacker.py`.
+    `modbus.attacker.allowed_target` gates every attack to loopback or a private-LAN address; public internet
+    addresses are refused. Two-laptop setup: `docs/two-laptop demo.md`. Tests: `tests/test_hacker.py`.
 - Electrical fault `relay` (`scenarios.ELECTRICAL_SCENARIOS`, simple plant only, not in the headline
   scores): pump relay welded shut. `detector._pump_without_command` tells "failed to stop" (running on
   command, kept running after OFF) from "started by itself"; failed-to-stop with a quiet network
@@ -85,6 +89,7 @@ python "FAULT OR ATTACK.py" --admin --modbus  # console + tank PLC on Modbus TCP
 python "FAULT OR ATTACK.py" --modbus-attack scan   # second terminal: lab attack (scan|pump|fill|flood)
 python "FAULT OR ATTACK.py" --admin --rig     # console judging the live runlinc rig (readings on port 8810)
 python "FAULT OR ATTACK.py" --fake-rig        # second terminal: simulated rig readings, no hardware needed
+python "FAULT OR ATTACK.py" --hacker 192.168.1.50   # hacker laptop: menu attacking the control laptop at that IP
 python "FAULT OR ATTACK.py" --web             # regenerate web/data.js
 python -m unittest discover -s tests          # tests (2 skip without matplotlib)
 python -m http.server 8765 --directory web    # serve the website locally
