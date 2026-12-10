@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html { color-scheme: light dark } body { margin: 0 } [hidden] { display: none !important }</style>
+<title>Tank Rig Model</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a workbench view. The 3D rig fills the left; a control-room strip on the right holds the scenarios,
+   the detector's verdict and the numbered parts list (numbers match the shopping list). */
+:root {
+  --bg: #eef1f3; --panel: #ffffff; --line: #d3dade; --ink: #172026; --ink-2: #4b5862; --muted: #73808a;
+  --accent: #1f6f8b;
+  --ok: #2f8a4e; --fault: #b7791f; --attack: #c2344d; --physical: #7b4bb3; --unknown: #5b5bb0;
+  --scene: #e4e9ec;
+  --display: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11161a; --panel: #192127; --line: #2c3740; --ink: #e8edf0; --ink-2: #b4c0c8; --muted: #8796a1;
+  --accent: #5fb3cf; --ok: #5cbf7a; --fault: #e3a447; --attack: #f06a82; --physical: #b58ae8; --unknown: #9a9ae8;
+  --scene: #151c21; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11161a; --panel: #192127; --line: #2c3740; --ink: #e8edf0; --ink-2: #b4c0c8; --muted: #8796a1;
+  --accent: #5fb3cf; --ok: #5cbf7a; --fault: #e3a447; --attack: #f06a82; --physical: #b58ae8; --unknown: #9a9ae8;
+  --scene: #151c21; color-scheme: dark }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.45 var(--display); }
+.wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+        padding-block: 18px 28px; max-width: 1400px; margin: 0 auto; display: grid; gap: 14px; }
+header h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: .01em; text-wrap: balance; }
+header p { margin: 4px 0 0; color: var(--ink-2); max-width: 70ch; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+.stage { position: relative; background: var(--scene); border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+         aspect-ratio: 16 / 10; max-width: 100%; min-width: 0; }
+@media (max-width: 600px) { .stage { aspect-ratio: 4 / 5; } }
+.stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.hint { position: absolute; left: 10px; bottom: 8px; font: 12px var(--mono); color: var(--muted); pointer-events: none; }
+.tag { position: absolute; transform: translate(-50%, -50%); font: 500 11px/1 var(--mono); color: var(--panel);
+       background: var(--ink); border-radius: 999px; min-width: 20px; height: 20px; padding: 0 5px;
+       display: grid; place-items: center; pointer-events: auto; cursor: default; border: 2px solid var(--panel);
+       transition: background .15s; white-space: nowrap; }
+.tag.hot, .tag:hover { background: var(--accent); }
+.tag.wide { font-weight: 400; }
+.side { display: grid; gap: 14px; min-width: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.card h2 { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.btns { display: grid; gap: 8px; }
+.btn { text-align: left; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; cursor: pointer;
+       color: var(--ink); font: inherit; display: grid; gap: 2px; }
+.btn:hover { border-color: var(--accent); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn[aria-pressed="true"] { border-color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink-2); }
+.btn b { font-weight: 600; font-size: 14.5px; }
+.btn span { font-size: 13px; color: var(--ink-2); }
+.btn .k { font: 500 11px var(--mono); letter-spacing: .06em; }
+.k.FAULT { color: var(--fault); } .k.ATTACK { color: var(--attack); } .k.PHYSICAL { color: var(--physical); } .k.NORMAL { color: var(--ok); }
+.verdict { border-left: 6px solid var(--ok); }
+.verdict .lab { font-size: 26px; font-weight: 600; letter-spacing: .03em; color: var(--ok); line-height: 1.1; }
+.verdict .cul { font-size: 15px; margin-top: 2px; }
+.verdict .conf { margin-top: 8px; font: 12.5px var(--mono); color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
+.bars { display: inline-flex; gap: 2px; align-items: flex-end; }
+.bars i { width: 4px; background: var(--line); border-radius: 1px; }
+.bars i:nth-child(1) { height: 6px; } .bars i:nth-child(2) { height: 9px; } .bars i:nth-child(3) { height: 12px; }
+.bars i.on { background: var(--ink); }
+.verdict ul { list-style: none; padding: 0; margin: 8px 0 0; font-size: 13.5px; color: var(--ink-2); display: grid; gap: 3px; }
+.verdict li::before { content: "✓ "; color: var(--ok); }
+.verdict .act { margin-top: 8px; font-size: 13.5px; }
+.verdict .act b { display: block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.v-FAULT { border-left-color: var(--fault); } .v-FAULT .lab { color: var(--fault); }
+.v-ATTACK { border-left-color: var(--attack); } .v-ATTACK .lab { color: var(--attack); }
+.v-PHYSICAL { border-left-color: var(--physical); } .v-PHYSICAL .lab { color: var(--physical); }
+.v-UNKNOWN { border-left-color: var(--unknown); } .v-UNKNOWN .lab { color: var(--unknown); }
+.parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 13.5px; }
+.parts li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; align-items: baseline; padding: 3px 4px; border-radius: 6px; cursor: default; }
+.parts li:hover, .parts li.hot { background: var(--bg); }
+.parts .n { font: 500 12px var(--mono); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.parts .r { color: var(--muted); font-size: 12.5px; }
+.note { font-size: 12.5px; color: var(--muted); margin: 0; }
+.refs { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.refs a { color: var(--accent); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.small-btn { background: none; border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px; color: var(--ink-2); font: 13px var(--display); cursor: pointer; }
+.small-btn:hover { border-color: var(--accent); color: var(--ink); }
+.small-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.clock { font: 12.5px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Fault or Attack: tabletop rig</h1>
+    <p>A 3D plan of the physical model: a main tank and a storage tank joined by a pipe, with a wall seal the detector watches. Drag to turn it, scroll to zoom, then play a case on the right.</p>
+  </header>
+
+  <div class="grid">
+    <div class="stage" id="stage">
+      <canvas id="c" aria-label="3D model of the two-tank rig with sensors, wall seal and electronics"></canvas>
+      <div id="tags"></div>
+      <div class="hint">drag to rotate · scroll to zoom · right-drag to pan</div>
+    </div>
+
+    <div class="side">
+      <section class="card">
+        <h2>Play a case</h2>
+        <div class="btns" id="btns">
+          <button class="btn" id="b-normal" data-mode="normal" aria-pressed="true" type="button"><span class="k NORMAL">NORMAL</span><b>Normal running</b><span>Seal shut, level steady, green light.</span></button>
+          <button class="btn" id="b-leak" data-mode="leak" aria-pressed="false" type="button"><span class="k FAULT">FAULT</span><b>The main tank leaks</b><span>A crack drips into the tray. The pump works harder to keep the level up.</span></button>
+          <button class="btn" id="b-hand" data-mode="hand" aria-pressed="false" type="button"><span class="k PHYSICAL">PHYSICAL</span><b>Someone opens the seal by hand</b><span>The reed switch sees it open, but no command was ever sent.</span></button>
+          <button class="btn" id="b-hack" data-mode="hack" aria-pressed="false" type="button"><span class="k ATTACK">ATTACK</span><b>A hacker sends "open"</b><span>An unknown laptop commands the solenoid valve to open.</span></button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="small-btn" id="b-cab" type="button" aria-pressed="false">Open control box</button>
+          <button class="small-btn" id="b-labels" type="button" aria-pressed="true">Hide numbers</button>
+          <button class="small-btn" id="b-view" type="button">Reset view</button>
+          <span class="clock" id="clock">t = 0 s</span>
+        </div>
+      </section>
+
+      <section class="card verdict" id="verdict" aria-live="polite">
+        <h2>Detector says</h2>
+        <div class="lab" id="v-lab">NORMAL</div>
+        <div class="cul" id="v-cul">Everything matches: physics, seal and network.</div>
+        <div class="conf" id="v-conf" hidden></div>
+        <ul id="v-ev"></ul>
+        <div class="act" id="v-act"><b>What to do</b>Keep watching.</div>
+      </section>
+
+      <section class="card">
+        <h2>Parts (shopping list numbers)</h2>
+        <ol class="parts" id="parts"></ol>
+      </section>
+
+      <section class="card">
+        <h2>Built with ideas from</h2>
+        <ul class="refs">
+          <li><a href="https://www.sutd.edu.sg/itrust/itrust-labs/datasets/dataset-characteristics/swat/" target="_blank" rel="noopener">SWaT water treatment testbed (iTrust, SUTD)</a>: plant tag names such as LIT-101 for a tank level sensor.</li>
+          <li><a href="https://mechatronics.engineering.nyu.edu/about/lab/two-tank-state-and-input-coupled-liquid-level-control-unit.php" target="_blank" rel="noopener">NYU two-tank lab</a> and <a href="https://www.quanser.com/products/coupled-tanks/" target="_blank" rel="noopener">Quanser Coupled Tanks</a>: a pump feeding one tank into the next, a level sensor on each.</li>
+          <li><a href="https://archerint.com/hacking-a-water-plant-with-the-ics-village/" target="_blank" rel="noopener">ICS Village</a> and <a href="https://www.pnnl.gov/projects/control-environment-laboratory-resource/water-treatment-system-platform" target="_blank" rel="noopener">PNNL water treatment platform</a>: portable demo plants built from real control equipment.</li>
+          <li><a href="https://github.com/sdunlap-afit/hilics" target="_blank" rel="noopener">HILICS</a>: a low-cost training kit where the controller is kept separate from the process.</li>
+        </ul>
+      </section>
+
+      <p class="note">This is a plan of the model, which isn't built yet. The verdicts are scripted to show the intended behaviour. They are not output from the detector, which does not read the seal switch (ZS-101) yet.</p>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/* ---------- scene ---------- */
+const stage = $("stage"), canvas = $("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 16 / 10, 0.5, 600);
+const HOME = { pos: new THREE.Vector3(30, 46, 92), target: new THREE.Vector3(0, 10, 4) };
+camera.position.copy(HOME.pos);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.target.copy(HOME.target);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.minDistance = 30; controls.maxDistance = 200;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8899a6, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.8); sun.position.set(30, 60, 40); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.25); fill.position.set(-40, 20, -30); scene.add(fill);
+
+function applyTheme() {
+  scene.background = new THREE.Color(css("--scene") || "#e4e9ec");
+}
+applyTheme();
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.6, metalness: 0.05 }, o));
+const box = (w, h, d, m, x, y, z) => { const g = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); g.position.set(x, y, z); return g; };
+const cyl = (r, h, m, x, y, z, seg = 24) => { const g = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), m); g.position.set(x, y, z); return g; };
+
+/* Each numbered part is a group, so hovering its number or list row can highlight it. */
+const parts = {};
+function part(id, n, name, role, anchor) {
+  const g = new THREE.Group(); g.userData = { n, name, role, anchor }; scene.add(g); parts[id] = g; return g;
+}
+
+// table
+const table = box(140, 2, 80, mat(0xb9a58a, { roughness: 0.85 }), 0, -1, 6); scene.add(table);
+
+// 5 tray (the bund)
+const tray = part("tray", 5, "Plastic tray", "catches spills: the bund", new THREE.Vector3(-30, 2.5, 13));
+const trayM = mat(0x6d7f8c, { roughness: 0.7 });
+tray.add(box(66, 0.8, 28, trayM, 0, 0.4, 0));
+tray.add(box(66, 3, 0.6, trayM, 0, 1.5, 14)); tray.add(box(66, 3, 0.6, trayM, 0, 1.5, -14));
+tray.add(box(0.6, 3, 28, trayM, 33, 1.5, 0)); tray.add(box(0.6, 3, 28, trayM, -33, 1.5, 0));
+const puddle = box(1, 0.2, 1, mat(0x3d8fc4, { transparent: true, opacity: 0.75 }), -15, 0.95, 9.5); puddle.visible = false; tray.add(puddle);
+
+// 3 tanks
+const TANK = { w: 16, h: 20, d: 16, base: 0.8 };
+const glass = () => new THREE.MeshStandardMaterial({ color: 0xcfe6f2, transparent: true, opacity: 0.22, roughness: 0.1,
+  metalness: 0, side: THREE.DoubleSide, depthWrite: false });
+function tank(id, n, name, role, x) {
+  const g = part(id, n, name, role, new THREE.Vector3(x - 8, TANK.base + TANK.h + 1.5, 8));
+  const shell = box(TANK.w, TANK.h, TANK.d, glass(), x, TANK.base + TANK.h / 2, 0); g.add(shell);
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(shell.geometry), new THREE.LineBasicMaterial({ color: 0x7e98a6 }));
+  edges.position.copy(shell.position); g.add(edges);
+  const water = box(TANK.w - 0.6, 1, TANK.d - 0.6, mat(0x2f86c0, { transparent: true, opacity: 0.72, roughness: 0.2 }), x, 0, 0);
+  g.add(water);
+  return water;
+}
+const waterMain = tank("main", 3, "Main tank T-101 (clear container)", "the level the detector watches", -15);
+const waterStore = tank("store", 3, "STORAGE tank T-102 (clear container)", "receives what passes the seal", 15);
+parts.store.userData.n = "3";
+
+// pipe between the tanks, low down so gravity moves liquid when the seal opens
+const pipeM = mat(0xd9e2e6, { transparent: true, opacity: 0.55, roughness: 0.2 });
+const PIPE_Y = 4.2;
+const pipe = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 14, 20), pipeM);
+pipe.rotation.z = Math.PI / 2; pipe.position.set(0, PIPE_Y, 0); scene.add(pipe);
+
+// 10 wall seal: a gate in a housing at the main tank's wall, driven by a solenoid valve on the pipe
+const seal = part("seal", 10, "Wall seal + 12 V solenoid valve", "MV-101 · opens on an electrical command", new THREE.Vector3(-3, 12.5, 0));
+seal.add(box(1.8, 8, 6, mat(0x55636d, { metalness: 0.3 }), -6.1, PIPE_Y + 1.2, 0));
+const gate = box(0.5, 4.6, 3.6, mat(0xc04a2b, { metalness: 0.2 }), -6.1, PIPE_Y, 0); seal.add(gate);
+seal.add(cyl(1.5, 4.2, mat(0x2b3338, { metalness: 0.4 }), -1.5, PIPE_Y + 2.6, 0));
+const coil = cyl(1.65, 2.2, mat(0xb06a2c, { metalness: 0.5, emissive: 0x000000 }), -1.5, PIPE_Y + 3, 0); seal.add(coil);
+const GATE_SHUT = PIPE_Y, GATE_OPEN = PIPE_Y + 4.6;
+
+// 8 reed switch on the housing, magnet on the gate
+const reed = part("reed", 8, "Reed switch + magnet", "ZS-101 · tells whether the seal is open", new THREE.Vector3(-6.1, 11.5, -4));
+reed.add(box(1.2, 0.6, 2.4, mat(0xf2f2f0), -6.1, PIPE_Y + 5.5, -1.6));
+const magnet = box(0.7, 0.7, 1.2, mat(0x9a2a2a), 0, 2.6, -1.2); gate.add(magnet);
+
+// 9 pump in the storage tank, 4 silicone return hose up and over into the main tank
+const pump = part("pump", 9, "Mini DC water pump", "P-101 · refills the main tank from storage", new THREE.Vector3(19, 6, 8));
+const pumpBody = cyl(1.6, 3.2, mat(0x30363b, { emissive: 0x000000 }), 18, TANK.base + 1.8, 3); pump.add(pumpBody);
+const hose = part("hose", 4, "Silicone tubing", "return line from the pump", new THREE.Vector3(0, 29, 3));
+const hosePath = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(18, 3.6, 3), new THREE.Vector3(18, 16, 3), new THREE.Vector3(16, 25, 3), new THREE.Vector3(8, 28, 3),
+  new THREE.Vector3(-8, 28, 3), new THREE.Vector3(-16, 25, 3), new THREE.Vector3(-17, 21, 3)]);
+hose.add(new THREE.Mesh(new THREE.TubeGeometry(hosePath, 80, 0.55, 10), mat(0xe9eef0, { transparent: true, opacity: 0.8, roughness: 0.3 })));
+
+// 6 ultrasonic sensor on a bracket above the main tank
+const sonar = part("sonar", 6, "HC-SR04 ultrasonic sensor", "LIT-101 · sensor A: the level reading", new THREE.Vector3(-15, 28.5, -7));
+sonar.add(box(0.8, 26, 0.8, mat(0x8a959c, { metalness: 0.5 }), -15, 13.5, -9.5));
+sonar.add(box(0.8, 0.8, 9, mat(0x8a959c, { metalness: 0.5 }), -15, 26.4, -5.4));
+sonar.add(box(4.6, 0.3, 2.2, mat(0x1f5aa6), -15, 25.8, -1.6));
+for (const dx of [-1.25, 1.25]) sonar.add(cyl(0.75, 1.1, mat(0xc8cdd0, { metalness: 0.6 }), -15 + dx, 25.1, -1.6));
+const ping = new THREE.Mesh(new THREE.ConeGeometry(3.5, 1, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0x5fb3cf, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false }));
+ping.rotation.x = Math.PI; scene.add(ping);
+
+// 7 float switch near the top inside the main tank (the hard-wired "tank full" witness)
+const floatSw = part("float", 7, "Float switch", "LSH-101 · hard-wired 'tank full' witness", new THREE.Vector3(-9, 22, -6));
+floatSw.add(box(0.5, 4, 0.5, mat(0x8a959c), -9.5, TANK.base + TANK.h - 2, -6.5));
+floatSw.add(cyl(0.9, 1.6, mat(0xeeeeee), -9.5, TANK.base + TANK.h - 4.2, -6.5));
+
+// electronics on the bench in front of the tray
+const EZ = 24;
+const ard = part("arduino", 1, "Arduino Uno + USB cable", "inside CP-101 · reads sensors, switches pump and valve", new THREE.Vector3(-22, 3.5, EZ));
+ard.add(box(7, 0.4, 5.3, mat(0x167d93), -22, 0.2, EZ));
+ard.add(box(5.5, 0.6, 0.4, mat(0x111111), -22, 0.6, EZ - 2.2)); ard.add(box(5.5, 0.6, 0.4, mat(0x111111), -22, 0.6, EZ + 2.2));
+ard.add(box(1.8, 1, 1.3, mat(0xc0c4c6, { metalness: 0.6 }), -25.2, 0.7, EZ - 1.2));
+const bb = part("bread", 2, "Breadboard + jumper wires", "inside CP-101 · where the small parts plug in", new THREE.Vector3(-11, 3.2, EZ + 3));
+bb.add(box(9, 0.8, 5.6, mat(0xf3f1ea), -11, 0.4, EZ));
+const relay = part("relay", 11, "2-channel relay module", "inside CP-101 · switches pump and solenoid", new THREE.Vector3(1, 3.6, EZ));
+relay.add(box(5.2, 0.4, 4, mat(0x2357a8), 1, 0.2, EZ));
+relay.add(box(1.8, 1.6, 1.5, mat(0x1d1d1d), 0, 1.2, EZ - 0.7)); relay.add(box(1.8, 1.6, 1.5, mat(0x1d1d1d), 2.2, 1.2, EZ - 0.7));
+const relayLed = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), mat(0x330000, { emissive: 0x000000 }));
+relayLed.position.set(-1.5, 0.6, EZ + 1.4); relay.add(relayLed);
+const psu = part("psu", 12, "12 V power adapter", "inside CP-101 · separate power for pump and valve", new THREE.Vector3(11, 4.5, EZ + 2));
+psu.add(box(5, 3, 3.2, mat(0x202427), 11, 1.5, EZ + 1));
+// Control box CP-101: the electronics sit inside it, the way a plant keeps its controller in a closed panel.
+// Only the alarm buzzer and the two indicator lights are on its front, like pilot lights on a panel door.
+const CB = { x: -6, z: EZ + 0.5, w: 44, d: 11, h: 5.4 };
+const FRONT = CB.z + CB.d / 2;
+const cab = part("cabinet", "CP", "Control box CP-101", "closed box: hides the Arduino, breadboard, relay and power", new THREE.Vector3(CB.x + 19, CB.h + 2.2, FRONT));
+const cabM = mat(0x87929a, { metalness: 0.35, roughness: 0.5 });
+cab.add(box(CB.w, CB.h, 0.4, cabM, CB.x, CB.h / 2, CB.z - CB.d / 2));
+cab.add(box(CB.w, CB.h, 0.4, cabM, CB.x, CB.h / 2, FRONT));
+cab.add(box(0.4, CB.h, CB.d, cabM, CB.x - CB.w / 2, CB.h / 2, CB.z));
+cab.add(box(0.4, CB.h, CB.d, cabM, CB.x + CB.w / 2, CB.h / 2, CB.z));
+const cabLid = box(CB.w + 0.6, 0.4, CB.d + 0.6, mat(0x7a858d, { metalness: 0.35, roughness: 0.5 }), CB.x, CB.h + 0.2, CB.z); cab.add(cabLid);
+const plateCanvas = document.createElement("canvas"); plateCanvas.width = 512; plateCanvas.height = 96;
+{ const x = plateCanvas.getContext("2d");
+  x.fillStyle = "#e9ecee"; x.fillRect(0, 0, 512, 96); x.fillStyle = "#1b2329";
+  x.font = "600 40px IBM Plex Mono, Consolas, monospace"; x.fillText("CP-101", 18, 46);
+  x.font = "24px IBM Plex Sans, Segoe UI, sans-serif"; x.fillText("Rig control · 12 V DC · do not open", 18, 82); }
+const plateTex = new THREE.CanvasTexture(plateCanvas); plateTex.encoding = THREE.sRGBEncoding;
+const plate = new THREE.Mesh(new THREE.PlaneGeometry(14, 2.6), new THREE.MeshBasicMaterial({ map: plateTex }));
+plate.position.set(CB.x + 12, CB.h / 2, FRONT + 0.21); cab.add(plate);
+
+// 15 local display: a 2.4" colour TFT on the left of the box front, showing sensor A's graph and the
+// detector's answer sent back from the laptop (the detector itself runs on the laptop, not the Arduino).
+const tft = part("tft", 15, "2.4\" colour TFT screen (ILI9341)", "on the box front: level graph + verdict from the laptop", new THREE.Vector3(-22, 7.2, FRONT + 1.5));
+tft.add(box(7.4, 4.9, 0.35, mat(0x0c0f11, { roughness: 0.4 }), -22, CB.h / 2, FRONT + 0.2));
+const tftCanvas = document.createElement("canvas"); tftCanvas.width = 320; tftCanvas.height = 240;
+const tftTex = new THREE.CanvasTexture(tftCanvas); tftTex.encoding = THREE.sRGBEncoding;
+const tftFace = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 4.8), new THREE.MeshBasicMaterial({ map: tftTex }));
+tftFace.position.set(-22, CB.h / 2, FRONT + 0.39); tft.add(tftFace);
+
+const buzzer = part("buzzer", 13, "Active buzzer module", "on the box front: the alarm sound", new THREE.Vector3(-13.5, 6.4, FRONT + 1.5));
+const buzzBody = cyl(0.9, 0.6, mat(0x141414), -13.5, 2.7, FRONT + 0.4); buzzBody.rotation.x = Math.PI / 2; buzzer.add(buzzBody);
+const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.08, 6, 40), new THREE.MeshBasicMaterial({ color: 0xc2344d, transparent: true, opacity: 0 }));
+ring.position.set(-13.5, 2.7, FRONT + 0.8); scene.add(ring);
+const leds = part("leds", 14, "Red and green LEDs + resistors", "on the box front: NORMAL or alarm at a glance", new THREE.Vector3(-8.5, 6.4, FRONT + 1.5));
+const ledR = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 12), mat(0x4a1010, { emissive: 0x000000 })); ledR.position.set(-9.3, 2.7, FRONT + 0.3); leds.add(ledR);
+const ledG = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 12), mat(0x103a18, { emissive: 0x000000 })); ledG.position.set(-7.7, 2.7, FRONT + 0.3); leds.add(ledG);
+
+// laptop running the console (the admin system)
+const lap = part("laptop", "PC", "Laptop running the console", "the admin system: verdict, buzzer, log", new THREE.Vector3(27, 13, EZ - 3));
+lap.add(box(14, 0.6, 9, mat(0x9aa3a8, { metalness: 0.4 }), 27, 0.3, EZ + 1));
+const lid = new THREE.Group(); lid.position.set(27, 0.6, EZ - 3.4); lid.rotation.x = -0.28; lap.add(lid);
+lid.add(box(14, 9, 0.4, mat(0x6f7a80, { metalness: 0.4 }), 0, 4.5, 0));
+const screenCanvas = document.createElement("canvas"); screenCanvas.width = 512; screenCanvas.height = 320;
+const screenTex = new THREE.CanvasTexture(screenCanvas); screenTex.encoding = THREE.sRGBEncoding;
+const screen = new THREE.Mesh(new THREE.PlaneGeometry(13, 8.1), new THREE.MeshBasicMaterial({ map: screenTex }));
+screen.position.set(0, 4.5, 0.21); lid.add(screen);
+
+// hacker laptop (appears only in the attack case)
+const hacker = new THREE.Group(); hacker.visible = false; scene.add(hacker);
+hacker.add(box(9, 0.4, 6, mat(0x1b1f22), -48, 0.2, 2));
+const hlid = box(9, 6, 0.3, mat(0x1b1f22), -48, 3.2, -1.2); hlid.rotation.x = -0.25; hacker.add(hlid);
+const hscreen = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 5.2), new THREE.MeshBasicMaterial({ color: 0x8a1022 }));
+hscreen.position.set(-48, 3.25, -1.0); hscreen.rotation.x = -0.25; hacker.add(hscreen);
+
+// a person on site (appears only in the hand case)
+const person = new THREE.Group(); person.visible = false; scene.add(person);
+person.add(cyl(2.2, 11, mat(0x3b5f7a), 0, 5.5, -22)); person.add(new THREE.Mesh(new THREE.SphereGeometry(2, 20, 16), mat(0xc79f7e)));
+person.children[1].position.set(0, 13, -22);
+const helmet = new THREE.Mesh(new THREE.SphereGeometry(2.15, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xf2c230)); helmet.position.set(0, 13.3, -22); person.add(helmet);
+
+// wires: signal lines to the Arduino, power lines through the relay. With the box shut, each run is shown
+// as grey conduit (how a plant protects and hides its cabling); with the box open, as the coloured jumper wire.
+const wires = [], conduits = [];
+function wire(points, color, keep = false) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 60, 0.16, 6), mat(color, { roughness: 0.5 })); scene.add(m);
+  if (keep) return m;
+  wires.push(m);
+  const c = new THREE.Mesh(new THREE.TubeGeometry(curve, 60, 0.45, 10), mat(0x7d878e, { roughness: 0.55, metalness: 0.2 }));
+  scene.add(c); conduits.push(c);
+  return m;
+}
+wire([[-22, 0.6, EZ - 2.2], [-26, 4, 16], [-24, 12, -9], [-15.5, 22, -9.4]], 0xd6a200);   // ultrasonic
+wire([[-21, 0.6, EZ - 2.2], [-20, 6, 14], [-12, 22, -8.5], [-9.5, 22, -6.5]], 0x2b7bd6);   // float switch
+wire([[-20, 0.6, EZ - 2.2], [-12, 4, 15], [-7, 12, -1], [-6.1, 10.3, -1.6]], 0x2bb673);   // reed switch
+wire([[-19, 0.6, EZ + 2.2], [-8, 2, EZ + 4], [0, 1.5, EZ + 2]], 0xe04040);                  // to relay
+wire([[2, 1.6, EZ - 1.6], [2, 7, 12], [-1.5, 9.5, 0]], 0x222222);                           // relay -> solenoid
+wire([[0.5, 1.6, EZ - 1.6], [10, 8, 12], [19, 12, 6], [18, 4, 3]], 0x222222);               // relay -> pump
+wire([[11, 1.5, EZ - 0.6], [6, 1.2, EZ - 0.4], [3, 0.6, EZ]], 0x222222);                     // adapter -> relay
+wire([[-25.5, 0.7, EZ - 1.2], [-27, 0.4, FRONT + 2], [10, 0.4, EZ + 9], [21, 0.4, EZ + 2]], 0x555555, true); // USB to laptop
+wire([[-25.5, 0.7, EZ - 1.2], [-22, 2.5, EZ + 2], [-14, 2.7, FRONT - 0.3]], 0xe04040);       // to buzzer and LEDs
+wire([[-23, 0.7, EZ - 2.2], [-23.5, 2, EZ + 2], [-22, 2.7, FRONT - 0.3]], 0x9b59d0);         // to the TFT screen
+
+// moving water: drops along the hose, through the pipe, and drips from the leak
+function particles(n, color, size) {
+  const g = new THREE.Group(); scene.add(g);
+  for (let i = 0; i < n; i++) { const p = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 6), new THREE.MeshBasicMaterial({ color })); p.visible = false; p.userData.k = i / n; g.add(p); }
+  return g;
+}
+const hoseDrops = particles(14, 0x3a9ad6, 0.35), pipeDrops = particles(10, 0x3a9ad6, 0.45), leakDrops = particles(6, 0x3a9ad6, 0.3);
+const packets = particles(5, 0xe0304f, 0.6);
+
+/* ---------- numbered tags over the 3D parts ---------- */
+const tagsEl = $("tags"), listEl = $("parts");
+const order = ["arduino", "bread", "main", "store", "hose", "tray", "sonar", "float", "reed", "pump", "seal", "relay", "psu", "buzzer", "leds", "tft", "cabinet", "laptop"];
+const INSIDE = new Set(["arduino", "bread", "relay", "psu"]);
+const tagFor = {}, rowFor = {};
+for (const id of order) {
+  const u = parts[id].userData;
+  const t = document.createElement("div"); t.className = "tag" + (String(u.n).length > 2 ? " wide" : ""); t.textContent = u.n; t.title = u.name;
+  tagsEl.appendChild(t); tagFor[id] = t;
+  if (id !== "store") {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="n">${u.n}</span><span>${u.name}<br><span class="r">${u.role}</span></span>`;
+    listEl.appendChild(li); rowFor[id] = li;
+  }
+  const on = () => highlight(id, true), off = () => highlight(id, false);
+  t.addEventListener("mouseenter", on); t.addEventListener("mouseleave", off);
+  if (rowFor[id]) { rowFor[id].addEventListener("mouseenter", on); rowFor[id].addEventListener("mouseleave", off); }
+}
+function highlight(id, on) {
+  const ids = id === "main" || id === "store" ? ["main", "store"] : [id];
+  for (const k of ids) {
+    tagFor[k].classList.toggle("hot", on); rowFor[k]?.classList.toggle("hot", on);
+    parts[k].traverse((o) => { if (o.material && o.material.emissive && !o.userData.lit) o.material.emissive.setHex(on ? 0x2a5566 : 0x000000); });
+  }
+}
+let showTags = true;
+$("b-labels").addEventListener("click", (e) => {
+  showTags = !showTags; tagsEl.hidden = !showTags;
+  e.currentTarget.textContent = showTags ? "Hide numbers" : "Show numbers"; e.currentTarget.setAttribute("aria-pressed", String(showTags));
+});
+$("b-view").addEventListener("click", () => { camera.position.copy(HOME.pos); controls.target.copy(HOME.target); });
+
+// Control box: shut by default, so the electronics and loose wiring can't be seen.
+let cabOpen = false;
+function setCabinet(open) {
+  cabOpen = open;
+  cabLid.visible = !open;
+  wires.forEach((m) => { m.visible = open; });
+  conduits.forEach((m) => { m.visible = !open; });
+  const b = $("b-cab"); b.textContent = open ? "Close control box" : "Open control box"; b.setAttribute("aria-pressed", String(open));
+}
+$("b-cab").addEventListener("click", () => setCabinet(!cabOpen));
+setCabinet(false);
+
+/* ---------- the four cases ---------- */
+const COLORS = { NORMAL: "#2f8a4e", FAULT: "#b7791f", ATTACK: "#c2344d", PHYSICAL: "#7b4bb3", UNKNOWN: "#5b5bb0" };
+const ACT = {
+  NORMAL: "Keep watching.",
+  UNKNOWN: "Field-check the real level within 15 minutes, then escalate.",
+  FAULT: "Send a technician to find and fix the leak.",
+  PHYSICAL: "Send site security and check the CCTV. Close the seal.",
+  ATTACK: "Put the plant in a safe state, cut outside network access, call the cyber team and report to BruCERT.",
+};
+// Scripted timelines: [from second, label, culprit, confidence, evidence...]
+const SCRIPT = {
+  normal: [[0, "NORMAL", "Everything matches: physics, seal and network.", "", []]],
+  leak: [
+    [0, "NORMAL", "Everything matches: physics, seal and network.", "", []],
+    [4, "UNKNOWN", "Mass balance drifting", "Low", ["Physics: liquid is going missing that no outlet explains"]],
+    [6, "FAULT", "Leak", "Low", ["Physics: the level falls with the seal shut, and the pump runs more often"]],
+    [16, "FAULT", "Leak", "Medium", ["Physics: steady loss for 10 s, the way a real leak behaves"]],
+  ],
+  hand: [
+    [0, "NORMAL", "Everything matches: physics, seal and network.", "", []],
+    [3.2, "PHYSICAL", "Seal opened on site", "High", ["Hard-wired: the reed switch shows the seal open, with no work order",
+      "Control: the controller never commanded it to open", "Network: quiet, so nobody sent it remotely"]],
+  ],
+  hack: [
+    [0, "NORMAL", "Everything matches: physics, seal and network.", "", []],
+    [2.2, "ATTACK", "Command injection", "Low", ["Network: an 'open' command came from a computer that isn't the controller"]],
+    [3.2, "ATTACK", "Command injection", "High", ["Network: an 'open' command came from a computer that isn't the controller",
+      "Control: the solenoid opened without the controller ordering it"]],
+  ],
+};
+let mode = "normal", t0 = performance.now(), shown = "";
+const sim = { main: 0.55, store: 0.5, puddle: 0, pumpOn: false, gate: 0 };
+
+function setMode(m) {
+  mode = m; t0 = performance.now(); shown = "";
+  Object.assign(sim, { main: 0.55, store: 0.5, puddle: 0, pumpOn: false, gate: 0 });
+  for (const b of document.querySelectorAll("#btns .btn")) b.setAttribute("aria-pressed", String(b.dataset.mode === m));
+}
+$("btns").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b) setMode(b.dataset.mode); });
+
+function currentVerdict(t) {
+  let v = SCRIPT[mode][0];
+  for (const row of SCRIPT[mode]) if (t >= row[0]) v = row;
+  return v;
+}
+function showVerdict(v) {
+  const [, label, culprit, conf, ev] = v;
+  const key = label + culprit + conf;
+  if (key === shown) return;
+  shown = key;
+  $("verdict").className = "card verdict v-" + label;
+  $("v-lab").textContent = label; $("v-cul").textContent = culprit;
+  const n = { High: 3, Medium: 2, Low: 1 }[conf] || 0;
+  $("v-conf").hidden = !n;
+  $("v-conf").innerHTML = n ? `<span class="bars">${[1, 2, 3].map((i) => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</span>${conf} confidence` : "";
+  $("v-ev").innerHTML = ev.map((e) => `<li>${e}</li>`).join("");
+  $("v-act").innerHTML = `<b>What to do</b>${ACT[label]}`;
+  drawScreen(label, culprit, conf);
+}
+function drawScreen(label, culprit, conf) {
+  const x = screenCanvas.getContext("2d"), W = screenCanvas.width, H = screenCanvas.height, col = COLORS[label];
+  x.fillStyle = "#0d1114"; x.fillRect(0, 0, W, H);
+  x.fillStyle = "#161d22"; x.fillRect(0, 0, W, 34);
+  x.fillStyle = "#bcc4ca"; x.font = "600 17px IBM Plex Sans, Segoe UI, sans-serif"; x.fillText("Fault or Attack · Control room", 14, 23);
+  x.fillStyle = col + "33"; x.fillRect(14, 50, W - 28, 150);
+  x.fillStyle = col; x.fillRect(14, 50, 8, 150);
+  x.font = "600 46px IBM Plex Sans, Segoe UI, sans-serif"; x.fillText(label, 36, 104);
+  x.fillStyle = "#e9ecee"; x.font = "22px IBM Plex Sans, Segoe UI, sans-serif"; x.fillText(culprit.slice(0, 34), 36, 140);
+  if (conf) { x.fillStyle = "#bcc4ca"; x.font = "18px IBM Plex Mono, Consolas, monospace"; x.fillText(conf + " confidence", 36, 178); }
+  // mini trend line of the main tank level
+  x.strokeStyle = "#2f3b44"; x.strokeRect(14, 220, W - 28, 84);
+  x.strokeStyle = "#5f97c2"; x.lineWidth = 3; x.beginPath();
+  trend.forEach((v, i) => { const px = 16 + i * ((W - 32) / (trend.length - 1 || 1)), py = 300 - v * 78; i ? x.lineTo(px, py) : x.moveTo(px, py); });
+  x.stroke(); x.lineWidth = 1;
+  screenTex.needsUpdate = true;
+  drawTft(label, conf);
+}
+// The rig's own small screen: what the 320×240 TFT would show, kept simple and large enough to read from a distance.
+function drawTft(label, conf) {
+  const x = tftCanvas.getContext("2d"), W = 320, H = 240, col = COLORS[label];
+  x.fillStyle = "#000000"; x.fillRect(0, 0, W, H);
+  x.fillStyle = col; x.fillRect(0, 0, W, 54);
+  x.fillStyle = "#ffffff"; x.font = "700 34px IBM Plex Sans, Segoe UI, sans-serif"; x.fillText(label, 12, 39);
+  if (conf) { x.font = "500 16px IBM Plex Mono, Consolas, monospace"; x.textAlign = "right"; x.fillText(conf.toUpperCase(), W - 10, 34); x.textAlign = "left"; }
+  // level graph of sensor A (LIT-101) with the controller's on/off limits
+  const gx = 34, gy = 70, gw = W - 44, gh = 140;
+  x.strokeStyle = "#2a2f33"; x.lineWidth = 1;
+  for (const p of [0, 0.25, 0.5, 0.75, 1]) { const y = gy + gh - p * gh; x.beginPath(); x.moveTo(gx, y); x.lineTo(gx + gw, y); x.stroke(); }
+  x.fillStyle = "#8a959c"; x.font = "13px IBM Plex Mono, Consolas, monospace";
+  for (const p of [0, 0.5, 1]) x.fillText(String(p * 100), 2, gy + gh - p * gh + 4);
+  x.setLineDash([5, 4]); x.strokeStyle = "#6b7378";
+  for (const p of [0.45, 0.55]) { const y = gy + gh - p * gh; x.beginPath(); x.moveTo(gx, y); x.lineTo(gx + gw, y); x.stroke(); }
+  x.setLineDash([]);
+  x.strokeStyle = "#4fb3ff"; x.lineWidth = 3; x.beginPath();
+  trend.forEach((v, i) => { const px = gx + i * (gw / (trend.length - 1)), py = gy + gh - v * gh; i ? x.lineTo(px, py) : x.moveTo(px, py); });
+  x.stroke(); x.lineWidth = 1;
+  x.fillStyle = "#d7dde1"; x.font = "14px IBM Plex Mono, Consolas, monospace";
+  x.fillText(`LIT-101  ${Math.round(trend[trend.length - 1] * 100)}%`, gx, H - 10);
+  x.fillStyle = "#8a959c"; x.textAlign = "right"; x.fillText("last 20 s", W - 10, H - 10); x.textAlign = "left";
+  tftTex.needsUpdate = true;
+}
+const trend = Array(40).fill(0.55);
+let lastTrend = 0;
+
+/* ---------- animation ---------- */
+const v3 = new THREE.Vector3();
+function placeWater(mesh, level, x) {
+  const h = Math.max(0.05, level * (TANK.h - 1));
+  mesh.scale.y = h; mesh.position.set(x, TANK.base + h / 2 + 0.1, 0);
+}
+function setLit(mesh, on, color) { mesh.userData.lit = on; mesh.material.emissive.setHex(on ? color : 0x000000); }
+
+let prev = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+  const t = (now - t0) / 1000;
+  $("clock").textContent = `t = ${Math.floor(t)} s`;
+
+  // physics of the little rig
+  const leaking = mode === "leak" && t > 2;
+  const sealOpen = (mode === "hand" && t > 2.4) || (mode === "hack" && t > 2);
+  sim.gate += ((sealOpen ? 1 : 0) - sim.gate) * Math.min(1, dt * 4);
+  if (leaking) { const d = 0.012 * dt; sim.main -= d; sim.puddle += d; }
+  if (sim.gate > 0.2) { const flow = 0.09 * (sim.main - sim.store) * sim.gate * dt; sim.main -= flow; sim.store += flow; }
+  // controller: on/off at 45% / 55% of the main tank, but never while the seal is open
+  if (sim.main < 0.45 && sim.store > 0.05 && sim.gate < 0.2) sim.pumpOn = true;
+  if (sim.main > 0.55 || sim.store <= 0.05 || sim.gate >= 0.2) sim.pumpOn = false;
+  if (sim.pumpOn) { const d = 0.03 * dt; sim.main += d; sim.store -= d; }
+  sim.main = Math.max(0.02, Math.min(1, sim.main)); sim.store = Math.max(0.02, Math.min(1, sim.store));
+  placeWater(waterMain, sim.main, -15); placeWater(waterStore, sim.store, 15);
+  gate.position.y = GATE_SHUT + (GATE_OPEN - GATE_SHUT) * sim.gate;
+  // the puddle spreads under the drip but stays inside the tray (that is the tray's job)
+  puddle.visible = sim.puddle > 0.002; puddle.scale.set(Math.min(30, 3 + sim.puddle * 120), 1, Math.min(7.5, 2 + sim.puddle * 40));
+
+  // drops
+  hoseDrops.children.forEach((p) => { p.visible = sim.pumpOn; if (sim.pumpOn) { p.userData.k = (p.userData.k + dt * 0.45) % 1; p.position.copy(hosePath.getPointAt(p.userData.k)); } });
+  pipeDrops.children.forEach((p) => { const on = sim.gate > 0.5 && sim.main - sim.store > 0.01; p.visible = on; if (on) { p.userData.k = (p.userData.k + dt * 0.8) % 1; p.position.set(-6 + p.userData.k * 12, PIPE_Y, 0); } });
+  leakDrops.children.forEach((p) => { p.visible = leaking; if (leaking) { p.userData.k = (p.userData.k + dt * 0.9) % 1; p.position.set(-15, 1 + (1 - p.userData.k) * 0.6, 8.3 + p.userData.k * 1.5); } });
+  const hackOn = mode === "hack" && t < 2.4;
+  hacker.visible = mode === "hack";
+  packets.children.forEach((p) => { p.visible = hackOn; if (hackOn) { p.userData.k = (p.userData.k + dt * 0.7) % 1; v3.set(-48, 4, 2).lerp(new THREE.Vector3(1, 2, EZ), p.userData.k); p.position.copy(v3); } });
+  person.visible = mode === "hand";
+  if (mode === "hand") person.position.x = Math.min(-6, -40 + t * 14);
+
+  // electronics
+  setLit(coil, mode === "hack" && t > 2, 0x7a3a10);
+  setLit(pumpBody, sim.pumpOn, 0x1d4f73);
+  setLit(relayLed, sim.pumpOn || (mode === "hack" && t > 2), 0xff2a2a);
+  const v = currentVerdict(t), label = v[1], alarm = label === "ATTACK" || label === "PHYSICAL";
+  const blink = alarm ? (Math.sin(now / 140) > 0) : true;
+  setLit(ledG, label === "NORMAL", 0x22ff55);
+  setLit(ledR, label !== "NORMAL" && blink, 0xff2222);
+  ring.material.opacity = alarm ? 0.6 * (1 - ((now / 600) % 1)) : 0;
+  ring.scale.setScalar(alarm ? 1 + ((now / 600) % 1) * 1.6 : 1);
+  // ultrasonic ping, once a second
+  const ph = (now / 1000) % 1; const top = TANK.base + sim.main * (TANK.h - 1);
+  ping.material.opacity = ph < 0.4 ? 0.22 * (1 - ph / 0.4) : 0;
+  ping.scale.set(0.3 + ph * 0.6, Math.max(0.1, 24.6 - top), 0.3 + ph * 0.6);
+  ping.position.set(-15, (24.6 + top) / 2, -1.6);
+
+  if (now - lastTrend > 500) { trend.push(sim.main); trend.shift(); lastTrend = now; shown = ""; }
+  showVerdict(v);
+
+  controls.update();
+  renderer.render(scene, camera);
+
+  // tags follow their parts
+  if (showTags) {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    for (const id of order) {
+      v3.copy(parts[id].userData.anchor).project(camera);
+      const el = tagFor[id], vis = v3.z < 1 && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 && (cabOpen || !INSIDE.has(id));
+      el.style.display = vis ? "" : "none";
+      if (vis) { el.style.left = ((v3.x + 1) / 2 * w) + "px"; el.style.top = ((1 - v3.y) / 2 * h) + "px"; }
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+resize();
+setMode("normal");
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
