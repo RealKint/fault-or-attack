@@ -69,8 +69,12 @@ Theme: **safety for oil and gas critical infrastructure**.
     history window; essential inputs missing and nothing stronger = UNKNOWN "Monitoring incomplete";
     `_network_quiet` / `_fuse_site` treat an unrecorded network as not quiet. A new detector rule needs a
     `RULE_INPUTS` entry (KeyError otherwise). CsvSource validates units, duplicate columns and 1-s ticks.
-    Not ported from that branch: verdict wording changes ("suspected attack"), `explanation.py` / assessment,
-    `/api/report.json`, nulling unmeasured values in the console state.
+    Also ported (12 Dec 2026): his honest wording ("suspected attack ... an unrelated fault remains possible";
+    IT = "no effect detected", the site decides whether to keep running; same style applied to the decoy and
+    blocked-attempt fusion messages) and `explanation.py` (basis / other causes / next checks / confidence note),
+    extended to alarm suppression, password guessing and HUMAN, shown as section 3 of the incident report.
+    Still only on his branch: `/api/report.json`, nulling unmeasured values in the console state, the console
+    design sample `models/proposals/console-evidence-sample.html`.
   - `rig_model.py` — Azhan's two-tank planning model (main tank, reservoir, seal + reed switch, tray), renamed from
     his `rig.py`; `--rig-model FILE.json`. Seal inputs `seal_cmd`/`seal_open` and `detector._seal_position` only
     act when those inputs exist. `hardware/` — his ESP32 bench sketches (Arduino; not read by the console).

@@ -20,7 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from fault_or_attack.admin.server import build                       # noqa: E402
 from fault_or_attack.admin.sources import CsvSource, RowBuilder, write_sample_csv  # noqa: E402
 from fault_or_attack.config import Config, realistic                 # noqa: E402
-from fault_or_attack.detector import FaultOrAttackDetector           # noqa: E402
+from fault_or_attack.detector import FaultOrAttackDetector, Verdict  # noqa: E402
+from fault_or_attack.explanation import explain                      # noqa: E402
 from fault_or_attack.plant import TankSimulator                      # noqa: E402
 from fault_or_attack.rig_model import CASES, export_rig, run_rig     # noqa: E402
 
@@ -156,6 +157,66 @@ class LiveSourceTests(unittest.TestCase):
             self.assertIsNone(built.observed_fields)
             v = detector.observe(built)
             self.assertTrue(v is None or v.culprit != "Monitoring incomplete")
+
+
+class AssessmentTests(unittest.TestCase):
+    """explanation.py (Azhan's, extended): what an answer rests on, without presenting suspicion as confirmation."""
+
+    def setUp(self):
+        self.record = TankSimulator().step()
+
+    def test_suspicion_is_explained_without_being_presented_as_confirmation(self):
+        a = explain(Verdict(0, "ATTACK", "Disguised attack", "fault after a new device"), self.record)
+        self.assertEqual(a["basis"], "contextual_suspicion")
+        self.assertTrue(a["alternatives"])
+        self.assertTrue(a["summary"].startswith("Suspected cause"))
+        self.assertIn("not a measured probability", a["confidence_note"])
+
+    def test_each_kind_of_evidence_has_its_own_basis(self):
+        cases = {("ATTACK", "Command injection"): "recorded_foreign_write",
+                 ("ATTACK", "Alarm suppression"): "recorded_dcs_log",
+                 ("ATTACK", "Password guessing on the DCS"): "recorded_dcs_log",
+                 ("HUMAN", "Manual action during maintenance"): "maintenance_context",
+                 ("IT", "Office IT hit, plant fine"): "no_monitored_ot_anomaly",
+                 ("UNKNOWN", "Monitoring incomplete"): "insufficient_evidence",
+                 ("FAULT", "Leak"): "matching_signal_pattern"}
+        for (label, culprit), basis in cases.items():
+            with self.subTest(culprit=culprit):
+                a = explain(Verdict(0, label, culprit, "why"), self.record)
+                self.assertEqual(a["basis"], basis)
+                self.assertTrue(a["basis_text"])
+                self.assertTrue(a["next_checks"])
+
+    def test_no_verdict_is_not_an_all_clear(self):
+        a = explain(None, self.record)                          # simulator without sensor B: coverage is limited
+        self.assertIn("not an all-clear", a["summary"])
+        full = TankSimulator(backup_sensor=True).step()
+        self.assertIn("does not prove", explain(None, full)["summary"])
+
+    def test_missing_inputs_are_named_in_the_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "input.csv"
+            path.write_text("sensor,pump_cmd\n" + "50.1,1\n50.2,1\n" * 15, encoding="utf-8")
+            engine = build(Config(), str(path))
+            while engine.step() is not None:
+                pass
+            page = engine.report_html(engine.log.items[0].id)
+        self.assertIn("3. What this answer rests on", page)
+        self.assertIn("Not enough evidence for a firm answer", page)
+        self.assertIn("Not being measured when this report was made", page)
+        self.assertIn("pump_feedback", page)
+
+    def test_simulated_attack_report_shows_basis_and_other_causes(self):
+        cfg = Config()
+        engine = build(cfg)
+        engine.source.start_drill("command", lead=150)
+        for _ in range(500):
+            engine.step()
+        attack = [i for i in engine.log.items if i.label == "ATTACK"][0]
+        page = engine.report_html(attack.id)
+        self.assertIn("A recorded write from a host that is not the controller", page)
+        self.assertIn("Other possible causes", page)
+        self.assertIn("All the main inputs were being measured", page)
 
 
 class RigModelTests(unittest.TestCase):

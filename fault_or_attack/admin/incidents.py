@@ -26,7 +26,7 @@ SEVERITY = {"ATTACK": 5, "PHYSICAL": 4, "FAULT": 3, "HUMAN": 3, "UNKNOWN": 2, "I
 PLAYBOOK = {
     "FAULT": "Section 1: maintenance as normal",
     "ATTACK": "Sections 1, 2 and 4: safe state, isolate or shut down, report to BruCERT",
-    "IT": "Sections 1 and 2: keep running, cut the IT-OT link",
+    "IT": "Sections 1 and 2: cut the IT-OT link; the site decides whether to keep running",
     "PHYSICAL": "Section 4: site security; SHENA and the Petroleum Authority for safety or spill incidents",
     "UNKNOWN": "Section 1: field-check the real level within 15 minutes, then escalate",
     "HUMAN": "Section 1: check with the maintenance crew, restore the isolation; not a cyber report",

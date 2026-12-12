@@ -208,7 +208,7 @@ ELECTRICAL_SCENARIOS: dict[str, ScenarioInfo] = {
 SECOND_EVENTS = ("theft", "theft_fence", "corrosion", "drone", "water", "b_fail")
 
 # Office IT incidents (the Colonial Pipeline question): ransomware in the office, and the control room must decide
-# whether the plant can keep running. kind "IT" = plant proven fine: keep running and cut the IT-OT link.
+# whether the plant can keep running. kind "IT" = no effect detected in the plant signals: cut the IT-OT link; the site decides whether to keep running.
 IT_SCENARIOS: dict[str, ScenarioInfo] = {
     "it_hit": ScenarioInfo(
         "Office IT hit, plant fine", "Cyberattack on office IT only",
@@ -316,9 +316,10 @@ RESPONSES: dict[str, str] = {
               "cybersecurity incident team. In Brunei, report it to Cyber Security Brunei through BruCERT "
               "(hotline 245 8001, cert@brucert.org.bn); owners of critical information infrastructure must also "
               "notify the Commissioner of Cybersecurity.",
-    "IT": "Keep the plant running: the control system shows no sign of the attack. Cut the link between office IT and "
-          "the control network (firewall or data diode), keep watching the detector, and run the plant from the "
-          "control room only. Report the IT incident to BruCERT. Reconnect office IT last, after it is clean.",
+    "IT": "No effect was detected in the monitored plant signals. The responsible operator decides, through the site's "
+          "incident process and independent safety checks, whether to keep operating. Cut the link between office IT "
+          "and the control network (firewall or data diode), keep watching the detector, preserve the logs and report "
+          "the IT incident to BruCERT. Reconnect office IT only after the incident team clears it.",
     "UNKNOWN": "Escalate: have an operator check the real level in the field before deciding.",
     "HUMAN": "Call the maintenance crew on site first: stop the manual action and put the isolation back (lock-out, "
              "tag-out). This is not a cyber report. If nobody touched it, it is the equipment (a stuck relay or "

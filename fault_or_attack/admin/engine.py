@@ -110,6 +110,7 @@ class Engine:
         """A printable report for one incident, for the engineers' root-cause review (or BruCERT once a person has
         verified it). Generating it is itself written to the evidence log, and the report shows the log's latest
         fingerprint, so a printed copy pins down what the log said at that moment."""
+        from ..explanation import explain
         from .report import render
         with self.lock:
             try:
@@ -117,12 +118,16 @@ class Engine:
             except KeyError as e:
                 raise ValueError(str(e).strip("'\"")) from None
             events = self.soe.between(inc.first_tick - 120, inc.last_tick + 30)
+            # What the answer rests on, other causes, next checks (Azhan's explanation.py). Input coverage is
+            # described from the latest reading.
+            assessment = None if self.last is None else explain(
+                Verdict(inc.last_tick, inc.label, inc.culprit, inc.reason), self.last)
             integrity = None
             if self.evidence is not None:
                 self.evidence.append("report", incident=inc.id, label=inc.label, culprit=inc.culprit)
                 integrity = self.evidence.verify_now()
                 integrity["write_errors"] = self.evidence.write_errors
-            return render(asdict(inc), events, integrity, self.source.describe().get("name", ""))
+            return render(asdict(inc), events, integrity, self.source.describe().get("name", ""), assessment)
 
     def _maybe_rollover(self) -> None:
         """Keep memory bounded on a console left running for days. The detector stores every reading (about

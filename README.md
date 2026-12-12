@@ -12,6 +12,8 @@ Built for Hibiscus LEAP 2026 (Downstream Oil & Gas Safety, ICT Cybersecurity), B
 
 Faults obey physics. Attacks have to fake it.
 
+That is a guide for the checks, not proof of intent. Equipment failures can be abrupt, and a capable attacker can make forged readings agree with physics. The verdict is an investigation lead: its reasons, the other possible causes it lists, and independent evidence matter.
+
 A leak loses water at a steady rate, an ageing sensor drifts slowly, a dead pump stops. An attacker who wants to cause damage without being seen has to forge readings, and forged readings leave marks: numbers that repeat exactly, a level that falls while the pump is running, a pump that starts by itself, or commands from a computer that is not the controller.
 
 The detector checks every reading against the tank's physics and the network, then says **FAULT** (send a technician) or **ATTACK** (call the cybersecurity team and, in Brunei, report it to BruCERT).
@@ -23,7 +25,7 @@ The detector checks every reading against the tank's physics and the network, th
 | Simple plant, 1,440 runs | 99.9% right |
 | Realistic plant (PI valve) | 93.0% right |
 | Normal running, 120 healthy hours per plant with rain, gas-detector tests, planned visits and the daily temperature swing | 0 false alarms on either plant |
-| Office IT hit (120 runs): plant fine, attack spreading to the control network, fault during the incident | 120 right |
+| Office IT incident (120 runs): no detected plant effect, possible spread to the control network, fault during the incident | Expected escalation response in 120/120 runs; this scores the response policy, not proof of the underlying cause |
 | Physical side: corrosion, wall thinning, water ingress, theft, tampering, drone damage, planned work (400 runs) | 400 right |
 | Physical side, two events at once (280 runs) | 200 right with both causes found; the 80 misses are the two theft cases listed under Known limits |
 | Smallest slow event caught every time (one-hour runs, random start) | corrosion leak or theft 0.01% of the tank per second (half a percent of normal flow), water ingress 0.005% |
@@ -67,7 +69,7 @@ Everything above runs a scenario and prints a verdict. The console is what an op
 - **Incidents.** The detector repeats its verdict every second; the console turns that into one incident per problem. An operator acknowledges it, adds notes and resolves it with an outcome (confirmed attack, confirmed fault, false alarm...). Closing an ATTACK as anything else needs a note saying how it was ruled out. An early warning (UNKNOWN) is closed into the firm answer that explains it.
 - **An audit log.** Every change is written with the time and the operator's name to `admin_logs/` (one JSON line per event), and the incident list downloads as CSV for the shift report.
 - **A tamper-evident evidence log.** After an incident the data is usually gone: Dragos's 2025 OT Year in Review found oil and gas tabletop exercises struggle most with *documenting* what happened. The console writes every state change, every detector answer (with its reason and MITRE technique), every operator action, and the readings (every 10 s while quiet, every second while something is wrong) to `admin_logs/evidence-*.jsonl` the moment they happen, so a console crash loses nothing. Each line carries a SHA-256 fingerprint of itself and of the line before it (a hash chain): change one value, delete or insert a line, and `python "FAULT OR ATTACK.py" --verify-log` names the first broken line (exit code 1). Only what the detector could see is recorded, never the simulator's hidden truth.
-- **An incident report.** Every incident has an *Incident report* button: one printable page (print or save as PDF) with the answer, confidence and evidence, why, the sequence of events, what the operators did, the playbook section, and the evidence log's check result and latest fingerprint, with lines to sign. Copy that fingerprint to the shift log or another computer; later `--verify-log FILE --expect FINGERPRINT` proves the log still holds it.
+- **An incident report.** Every incident has an *Incident report* button: one printable page (print or save as PDF) with the answer, confidence and evidence, why, **what the answer rests on** (by Azhan: the kind of evidence, such as a recorded foreign write versus suspicion from timing, the other possible causes, what to check next, any inputs not being measured, and a reminder that High/Medium/Low is agreement between checks, not a probability), the sequence of events, what the operators did, the playbook section, and the evidence log's check result and latest fingerprint, with lines to sign. Copy that fingerprint to the shift log or another computer; later `--verify-log FILE --expect FINGERPRINT` proves the log still holds it.
 - **A lab panel** (simulated plant only) for drills: start any fault, attack, physical or office-IT scenario, permanent, transient or intermittent. A *hidden* drill keeps the scenario secret until the instructor ends it; then the console says what it was and whether the detector was right, and resets the plant. The instructor can also change the speed, pause, and show the real level the control room cannot see.
 
 Each lab scenario was run as a drill on both plants (52 drills); the detector's answer was right in all 52.
@@ -224,7 +226,7 @@ An adaptive attacker (or AI agent) on a trusted device forges sensor A, the moto
 python "FAULT OR ATTACK.py" --it        # add --realistic for the PID plant
 ```
 
-In May 2021 ransomware hit Colonial Pipeline's office IT. The pipeline's control system was not touched, but nobody could prove that, so the company shut the whole pipeline for about five days. This test asks the detector the same question. When the office security team reports an IT incident, the detector watches the plant for a minute. If every plant check passes, no new device joins the control network and nothing foreign writes to the controller, it answers **IT: keep running, cut the IT-OT link**. If a never-seen-before device then appears on the control network, it says the attack is spreading (ATTACK) at once. A fault during the incident (here, the pump stopping two minutes in) is treated as an attack until a technician rules it out, as the incident playbook says. Results: 120 of 120 runs right over both plants (`reports/office_it_incidents.txt`); the "plant fine" answer comes 60 s after the alert.
+In May 2021 ransomware hit Colonial Pipeline's office IT. The pipeline's control system was not touched, but nobody could prove that, so the company shut the whole pipeline for about five days. This test asks the detector the same question. When the office security team reports an IT incident, the detector watches the plant for a minute. If every plant check passes, no new device joins the control network and nothing foreign writes to the controller, it answers **IT: no effect detected in the plant signals; cut the IT-OT link**. That is evidence for the site's decision to keep running, not proof the plant is untouched: the operator still decides through the site's incident process and independent safety checks. If a never-seen-before device then appears on the control network, it says the attack is spreading (ATTACK) at once. A fault during the incident (here, the pump stopping two minutes in) is treated as an attack until a technician rules it out, as the incident playbook says. Results: the expected response in 120 of 120 runs over both plants (`reports/office_it_incidents.txt`); the "no effect detected" answer comes 60 s after the alert. The fault-during-the-incident runs score the precautionary escalation policy (ATTACK until ruled out), not proof that the pump was hacked.
 
 ## Fewer false alarms on the realistic plant
 
@@ -285,7 +287,7 @@ focus on alarm management on small equipment such as pumps and motors.
 | FAULT, with a clear cause | Maintenance as normal (section 1) |
 | FAULT soon after a new device, a foreign write or an office IT incident | Treat as ATTACK until ruled out (section 1); the detector already does this |
 | ATTACK | Safe state and call the incident team (section 1); isolate or shut down by the table in section 2; report to BruCERT and, for critical infrastructure, the Commissioner (section 4) |
-| IT (office IT hit, plant fine) | Keep running and cut the IT-OT link (sections 1 and 2) |
+| IT (office IT hit, no effect detected in the plant signals) | Cut the IT-OT link; the site decides whether to keep running (sections 1 and 2) |
 | PHYSICAL | Site security; SHENA and the Petroleum Authority for safety or spill incidents; a bypassed safety trip under Directive No. 01/2021 (section 4) |
 | UNKNOWN | Field-check the real level within 15 minutes, then escalate (section 1) |
 | HUMAN | Check with the maintenance crew and restore the isolation; not a cyber report (section 1) |

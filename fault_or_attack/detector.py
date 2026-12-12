@@ -39,7 +39,7 @@ class Verdict:
     tick: int
     label: str        # "FAULT", "ATTACK", "HUMAN" (most likely the maintenance crew), "PHYSICAL" (an on-site person
                       # or physical damage), "IT" (office IT hit,
-                      # plant proven fine: keep running) or "UNKNOWN"
+                      # no effect detected in the plant signals) or "UNKNOWN"
     culprit: str      # best guess at what is going on
     reason: str       # the evidence, in words an operator understands
     mitre: str = ""   # MITRE ATT&CK for ICS techniques (attacks only)
@@ -395,10 +395,12 @@ class FaultOrAttackDetector:
             return Verdict(v.tick, "PHYSICAL", "On-site tampering or theft",
                            f"It looks like '{v.culprit.lower()}', but this problem began while someone was on site with "
                            f"no work order, {v.tick - self.episode_start} s ago, and has not stopped since. Nothing "
-                           "unusual happened on the network. Check the spot and the CCTV.")
+                           "unusual was recorded on the monitored network inputs. On-site interference is suspected; "
+                           "an unrelated fault remains possible. Check the spot, access record and CCTV.")
         return Verdict(v.tick, "PHYSICAL", "On-site tampering or theft",
                        f"It looks like '{v.culprit.lower()}', but it began {since} s after someone came on site with no "
-                       "work order, and nothing unusual happened on the network. Check the spot and the CCTV.")
+                       "work order. No unusual network event was recorded. On-site interference is suspected; "
+                       "an unrelated fault remains possible. Check the spot, access record and CCTV.")
 
     def _fuse_network(self, v: Verdict) -> Verdict:
         """Cyber-physical fusion: a fault-like symptom that starts soon after a never-seen-before
@@ -415,15 +417,17 @@ class FaultOrAttackDetector:
             # is treated like a new device: an attack in disguise until ruled out.
             return Verdict(v.tick, "ATTACK", "Disguised attack",
                            f"It looks like '{v.culprit.lower()}', but the decoy PLC was contacted "
-                           f"{v.tick - self.last_decoy} s ago. Nothing in the plant should ever talk to it, and "
-                           "worn-out equipment does not scan the network.")
+                           f"{v.tick - self.last_decoy} s ago. Nothing in the plant should ever talk to it. Treat it "
+                           "as a suspected attack while investigating; a technician's scan followed by an unrelated "
+                           "fault remains possible.")
         if v.label == "FAULT" and self._blocked_recent(v.tick):
             # The DCS turned someone away moments ago (see _blocked_attempt). A symptom now may be the same person
             # getting in another way: an attack in disguise until ruled out.
             return Verdict(v.tick, "ATTACK", "Disguised attack",
                            f"It looks like '{v.culprit.lower()}', but the DCS refused a login or write attempt "
-                           f"{v.tick - self.last_blocked} s ago. Someone is trying to get into the control system, "
-                           "and worn-out equipment does not try passwords.")
+                           f"{v.tick - self.last_blocked} s ago. Someone may be trying to get into the control system. "
+                           "Treat it as a suspected attack while investigating; a mistyped password followed by an "
+                           "unrelated fault remains possible.")
         if v.label != "FAULT" or self.last_new_device is None:
             return v
         since = v.tick - self.last_new_device
@@ -434,12 +438,14 @@ class FaultOrAttackDetector:
             return Verdict(v.tick, "ATTACK", "Disguised attack",
                            f"It looks like '{v.culprit.lower()}', but this problem began {began} s after a "
                            f"never-seen-before device joined the control network, {v.tick - self.episode_start} s ago, "
-                           "and has not stopped since. Worn-out equipment does not bring new devices with it.")
+                           "and has not stopped since. Treat it as a suspected attack while investigating. "
+                           "A legitimate device and an unrelated fault remain possible.")
         if since > self.cfg.fusion_window:
             return v
         return Verdict(v.tick, "ATTACK", "Disguised attack",
                        f"It looks like '{v.culprit.lower()}', but it began {since} s after a never-seen-before "
-                       "device joined the control network. Worn-out equipment does not bring new devices with it.")
+                       "device joined the control network. Treat it as a suspected attack while investigating. "
+                       "Timing alone does not prove interference; verify the device and the equipment.")
 
     def _check_probe(self) -> None:
         """When one of the controller's secret probes has just ended, check the sensor echoed it."""
@@ -772,7 +778,8 @@ class FaultOrAttackDetector:
             return None
         return self._v("ATTACK", "Attack spreading from office IT",
                        f"An office IT incident opened at second {self.it_since}, and {self.last_new_device - self.it_since} s "
-                       "later a never-seen-before device joined the control network. Isolate the control network now.")
+                       "later a never-seen-before device joined the control network. Suspect spread into OT and "
+                       "investigate the device. A legitimate device joining during the incident remains possible.")
 
     def _it_only(self):
         """The Colonial Pipeline question: office IT is hit, so can the plant keep running? Yes, if for a full
@@ -789,7 +796,9 @@ class FaultOrAttackDetector:
         return self._v("IT", "Office IT hit, plant fine",
                        f"An office IT incident has been open for {r.tick - self.it_since} s. Since then every plant "
                        "check has passed: the water balance closes, the sensors agree, no new device has joined the "
-                       "control network and nothing foreign has written to the controller. The plant is not affected.")
+                       "control network and no foreign write was recorded. No effect was detected in the monitored "
+                       "signals; this does not prove the plant is unaffected. Use the site's incident process and "
+                       "independent safety checks to decide whether to continue operating.")
 
     def _decoy_recent(self, tick: int) -> bool:
         return self.last_decoy is not None and 0 <= tick - self.last_decoy <= self.cfg.fusion_window

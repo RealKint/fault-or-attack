@@ -67,7 +67,26 @@ def condense(events: list[dict], gap: int = 2) -> list[dict]:
     return out
 
 
-def render(inc: dict, events: list[dict], integrity: dict | None, source: str = "") -> str:
+def _assessment_html(a: dict | None) -> str:
+    """Section 3: what the answer rests on (explanation.py)."""
+    if a is None:
+        return "<p>No assessment available.</p>"
+    items = lambda xs: "".join(f"<li>{_e(x)}</li>" for x in xs)      # noqa: E731
+    limited = [g for g in a["coverage"]["groups"] if g["status"] == "limited" and not g["optional"]]
+    cover = ("All the main inputs were being measured when this report was made."
+             if not limited else
+             "Not being measured when this report was made: " +
+             "; ".join(f'{_e(g["name"])} ({_e(", ".join(g["missing"]))})' for g in limited) +
+             ". Checks that need them were switched off, so their silence is not evidence.")
+    return (f'<dl><dt>Basis</dt><dd><strong>{_e(a["basis_text"])}</strong></dd>'
+            f'<dt>Other possible causes</dt><dd>{"<ul>" + items(a["alternatives"]) + "</ul>" if a["alternatives"] else "-"}</dd>'
+            f'<dt>Check next</dt><dd>{"<ul>" + items(a["next_checks"]) + "</ul>" if a["next_checks"] else "-"}</dd>'
+            f'<dt>Inputs</dt><dd>{cover}</dd></dl>'
+            f'<p class="sub">{_e(a["confidence_note"])} {_e(a["coverage"]["note"])}</p>')
+
+
+def render(inc: dict, events: list[dict], integrity: dict | None, source: str = "",
+           assessment: dict | None = None) -> str:
     made = datetime.now().astimezone().isoformat(timespec="seconds")
     label = inc["label"]
     events = condense(events)
@@ -132,22 +151,25 @@ def render(inc: dict, events: list[dict], integrity: dict | None, source: str = 
 <h2>2. Why</h2>
 <p>{_e(inc["reason"])}</p>
 
-<h2>3. Sequence of events</h2>
+<h2>3. What this answer rests on</h2>
+{_assessment_html(assessment)}
+
+<h2>4. Sequence of events</h2>
 <p class="sub">Every state change from 120 s before the incident opened to 30 s after it was last seen. Detector answers
 are in bold.</p>
 {timeline}
 
-<h2>4. What the operators did</h2>
+<h2>5. What the operators did</h2>
 {f'<table><thead><tr><th>Time</th><th>Who</th><th>What</th><th>Note</th></tr></thead><tbody>{hist}</tbody></table>'
  if hist else "<p>No actions recorded.</p>"}
 
-<h2>5. Recommended response</h2>
+<h2>6. Recommended response</h2>
 <dl><dt>What to do</dt><dd>{_e(inc["action"])}</dd>
 <dt>Playbook</dt><dd>{_e(inc["playbook"])} (docs/Brunei OT Incident Playbook.md)</dd></dl>
 <p>The detector is decision support. A person verifies the plant before anything is escalated to BruCERT, and the
 emergency shutdown and blowdown systems act on their own, whatever this report says.</p>
 
-<h2>6. Can this record be trusted?</h2>
+<h2>7. Can this record be trusted?</h2>
 {trust}
 
 <div class="sign"><div>Reviewed by (name, role)</div><div>Signature and date</div></div>

@@ -483,8 +483,8 @@ def print_it(cfg: Config, seeds: int) -> dict:
         out["rows"].append({"key": key, "name": info.name, "kind": info.kind, "right": right, "total": total,
                             "delay": mean(delays) if delays else None, "top": top})
     print("-" * len(header))
-    print(f"Overall: {right_all}/{total_all} correct. IT = office IT hit, plant proven fine: keep running and cut the "
-          "IT-OT link.")
+    print(f"Overall: {right_all}/{total_all} gave the expected response. IT = office IT hit, no effect detected in the "
+          "plant signals: cut the IT-OT link. This scores the escalation policy, not proof of the cause.")
     print("Mean time: for 'plant fine', from the IT alert; for the attacks, from when the attack reached the plant.")
     print()
     out.update(right=right_all, total=total_all)
