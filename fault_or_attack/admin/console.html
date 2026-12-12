@@ -611,8 +611,9 @@ function renderIncidents() {
         <p><span class="k">What to do</span>${esc(i.action)}</p>
         <p><span class="k">Playbook</span>${esc(i.playbook)}${i.mitre ? `<br><span class="k" style="margin-top:6px">MITRE ATT&amp;CK for ICS</span>${esc(i.mitre)}` : ""}</p>
         <ul class="hist">${i.history.map((h) => `<li>${fmtTime(h.time)} <span class="who">${esc(h.who)}</span>: ${esc(h.what)}${h.note && h.who !== "detector" ? ` – “${esc(h.note)}”` : ""}</li>`).join("")}</ul>
-        <p><a class="btn" href="api/incidents/${i.id}/soe.csv" download>Download sequence of events (CSV)</a>
-          <span class="muted small">every state change around this incident, for the engineers' root-cause analysis</span></p>
+        <p><a class="btn" href="api/incidents/${i.id}/report.html" target="_blank" rel="noopener">Incident report</a>
+          <a class="btn" href="api/incidents/${i.id}/soe.csv" download>Download sequence of events (CSV)</a>
+          <span class="muted small">printable report with the evidence log's fingerprint; every state change around this incident, for the engineers' root-cause analysis</span></p>
         ${i.status === "resolved" ? "" : `
         <textarea placeholder="Note (what you checked, who you called)…" aria-label="Note for incident ${i.id}"></textarea>
         <div class="row">

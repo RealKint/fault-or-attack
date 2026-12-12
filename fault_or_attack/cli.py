@@ -97,6 +97,11 @@ def main(argv: list[str] | None = None) -> None:
     adm.add_argument("--no-backup", action="store_true",
                      help="with --admin: simulate a tank WITHOUT backup sensor B (it is fitted by default)")
     adm.add_argument("--no-log", action="store_true", help="with --admin: do not write the audit log to admin_logs/")
+    adm.add_argument("--verify-log", nargs="?", const="", metavar="FILE",
+                     help="check a console evidence log has not been changed (default: the newest in admin_logs/)")
+    adm.add_argument("--expect", metavar="FINGERPRINT",
+                     help="with --verify-log: a fingerprint copied earlier (e.g. from an incident report) that the "
+                          "log must still contain")
     mbg = p.add_argument_group("Modbus lab (real Modbus TCP on this laptop only)")
     mbg.add_argument("--modbus", action="store_true",
                      help="with --admin: the tank's PLC also answers real Modbus TCP on --modbus-port, with a decoy "
@@ -165,6 +170,11 @@ def main(argv: list[str] | None = None) -> None:
     if (args.secure or args.engineer_password) and not args.dcs:
         p.error("--secure and --engineer-password go with --dcs (they set up the DCS). The console and the attacker "
                 "only need --opcua-password to log in")
+    if args.expect and args.verify_log is None:
+        p.error("--expect goes with --verify-log")
+    if args.verify_log is not None:
+        _verify_log(p, args.verify_log, args.expect)
+        return
     if args.stage:
         from .opcua.stage import run_stage
         try:
@@ -350,6 +360,21 @@ def main(argv: list[str] | None = None) -> None:
     print_single(sim, records)
     if want_plot:
         plot_single(sim, records, args.plot, args.save)
+
+
+def _verify_log(p: argparse.ArgumentParser, path: str, expect: str | None) -> None:
+    """--verify-log: walk the evidence log's hash chain (evidence.py). Exit code 0 = intact, 1 = tampered."""
+    from .evidence import newest, verify
+    if not path:
+        found = newest(PROJECT_DIR / "admin_logs")
+        if found is None:
+            p.error("no evidence log in admin_logs/ yet: start the console with --admin first, or give a FILE")
+        path = str(found)
+    result = verify(path, expect)
+    print(f"Evidence log: {path}")
+    print(result["message"])
+    if not result["ok"]:
+        raise SystemExit(1)
 
 
 def _admin(p: argparse.ArgumentParser, args: argparse.Namespace, argv: list[str] | None) -> None:

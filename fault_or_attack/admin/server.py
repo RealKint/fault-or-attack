@@ -122,6 +122,8 @@ def make_handler(engine: Engine, password: str | None):
                     inc_id = int(m.group(1))
                     self._send(200, engine.soe_csv(inc_id).encode("utf-8"), "text/csv; charset=utf-8",
                                {"Content-Disposition": f'attachment; filename="incident-{inc_id}-soe.csv"'})
+                elif m := re.fullmatch(r"/api/incidents/(\d+)/report\.html", url.path):
+                    self._send(200, engine.report_html(int(m.group(1))).encode("utf-8"), "text/html; charset=utf-8")
                 else:
                     self._error("Not found", 404)
             except (ValueError, OSError) as e:
@@ -248,6 +250,8 @@ def serve(engine: Engine, host: str = "127.0.0.1", port: int = 8800, password: s
             print(f"          recording every second to {r['recording']}")
     if engine.log.log_path:
         print(f"  audit log: {engine.log.log_path}")
+    if engine.evidence is not None:
+        print(f"  evidence:  {engine.evidence.path}  (tamper-evident; check with --verify-log)")
     print("  Ctrl+C to stop.")
     try:
         httpd.serve_forever()

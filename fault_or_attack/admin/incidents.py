@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..detector import Verdict
+from ..evidence import EvidenceLog
 
 
 # Most urgent first. The console's headline shows the most urgent incident the detector still sees.
@@ -90,13 +91,20 @@ class IncidentLog:
         self.version = 0               # bumps on every change, so the page knows when to redraw the list
         self.lock = threading.RLock()
         self.log_path = None
+        self.evidence: EvidenceLog | None = None
         if log_dir is not None:
             log_dir.mkdir(parents=True, exist_ok=True)
-            self.log_path = log_dir / f"incidents-{datetime.now():%Y%m%d-%H%M%S}.jsonl"
+            stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
+            self.log_path = log_dir / f"incidents-{stamp}.jsonl"
+            # The tamper-evident record (evidence.py) sits beside the audit log, same time stamp.
+            self.evidence = EvidenceLog(log_dir / f"evidence-{stamp}.jsonl", source="Fault or Attack console")
 
     # --- audit log -----------------------------------------------------------
     def _audit(self, event: str, inc: Incident, **extra) -> None:
         self.version += 1
+        if self.evidence is not None:
+            self.evidence.append("incident", event=event, incident=inc.id, label=inc.label, culprit=inc.culprit,
+                                 **extra)
         if self.log_path is None:
             return
         line = {"time": now(), "event": event, "incident": inc.id, "label": inc.label, "culprit": inc.culprit,

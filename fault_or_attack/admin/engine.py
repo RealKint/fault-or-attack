@@ -21,6 +21,7 @@ from .sources import VISIBLE_FIELDS, CsvSource, SimulatedSource
 
 
 TREND_SECONDS = 600   # seconds of history the page can draw
+READING_EVERY = 10    # while all is quiet, write the readings to the evidence log this often (seconds)
 ROLLOVER = 6 * 3600   # the detector keeps every reading it has seen; start a fresh one this often ...
 WARMUP = 3600         # ... warmed up on this many recent seconds, so its longest windows are full again
 
@@ -43,6 +44,9 @@ class Engine:
         self.alarms = 0                          # incidents opened so far (the page beeps when it goes up)
         self.triage = AlarmTriage()              # the operator's own screen alarms, each labelled (alarm management)
         self.soe = SoeRecorder()                 # sequence of events, for the engineers' root-cause analysis
+        self.evidence = log.evidence             # tamper-evident record on disk (None with --no-log)
+        self.soe.evidence = self.evidence
+        self._last_answer: tuple | None = None   # the detector answer last written to the evidence log
         self.drill_result: dict | None = None    # the last drill's reveal
         self.demo: Demo | None = None            # the scripted demo being shown, if the drill is one
         self.started = time.time()
@@ -73,6 +77,8 @@ class Engine:
             self.triage.observe(rec.screen_alarm, v, self.clock, rec.hidden_alarm, rec.alarm_shelved,
                                 rec.shelve_authorised)
             self.soe.observe(rec, v, self.clock)
+            if self.evidence is not None:
+                self._record_evidence(rec, v)
             if v is not None:
                 self.last_verdict, self.last_verdict_tick = v, self.clock
             self.last = rec
@@ -80,6 +86,40 @@ class Engine:
             self.trend.append(self._point(rec, v))
             self._maybe_rollover()
             return rec
+
+    def _record_evidence(self, rec: Record, v: Verdict | None) -> None:
+        """What goes in the evidence log besides the sequence of events (which SoeRecorder writes itself):
+        - the readings the detector saw (never the hidden plant truth): every READING_EVERY seconds while all is
+          quiet, every second while the detector is answering or an incident is open, so the engineers can redo the
+          sums around a problem;
+        - the detector's full answer (reason, evidence, MITRE) each time it changes."""
+        busy = v is not None or self.log.headline() is not None
+        if busy or self.clock % READING_EVERY == 0:
+            self.evidence.append("reading", second=self.clock, **{k: getattr(rec, k) for k in VISIBLE_FIELDS})
+        answer = None if v is None else (v.label, v.culprit, v.confidence)
+        if answer is not None and answer != self._last_answer:
+            self.evidence.append("verdict", second=self.clock, label=v.label, culprit=v.culprit,
+                                 confidence=v.confidence, evidence=list(v.evidence), conflicts=list(v.conflicts),
+                                 reason=v.reason, mitre=v.mitre)
+        self._last_answer = answer
+
+    def report_html(self, inc_id: int) -> str:
+        """A printable report for one incident, for the engineers' root-cause review (or BruCERT once a person has
+        verified it). Generating it is itself written to the evidence log, and the report shows the log's latest
+        fingerprint, so a printed copy pins down what the log said at that moment."""
+        from .report import render
+        with self.lock:
+            try:
+                inc = self.log.get(inc_id)
+            except KeyError as e:
+                raise ValueError(str(e).strip("'\"")) from None
+            events = self.soe.between(inc.first_tick - 120, inc.last_tick + 30)
+            integrity = None
+            if self.evidence is not None:
+                self.evidence.append("report", incident=inc.id, label=inc.label, culprit=inc.culprit)
+                integrity = self.evidence.verify_now()
+                integrity["write_errors"] = self.evidence.write_errors
+            return render(asdict(inc), events, integrity, self.source.describe().get("name", ""))
 
     def _maybe_rollover(self) -> None:
         """Keep memory bounded on a console left running for days. The detector stores every reading (about

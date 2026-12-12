@@ -54,10 +54,13 @@ class SoeRecorder:
         self.prev_answer: str | None = None
         self.answer_seen = -10 ** 9
         self.last_valve: float | None = None
+        self.evidence = None      # an EvidenceLog: each event is also written to disk, fingerprinted (evidence.py)
 
     def _add(self, second: int, tag: str, event: str, detail: str = "") -> None:
         self.events.append({"second": second, "time": datetime.now().isoformat(timespec="seconds"), "tag": tag,
                             "event": event, "detail": detail})
+        if self.evidence is not None:
+            self.evidence.append("event", second=second, tag=tag, event=event, detail=detail)
 
     def observe(self, rec, verdict, second: int) -> None:
         p = self.prev

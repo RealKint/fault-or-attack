@@ -66,6 +66,8 @@ Everything above runs a scenario and prints a verdict. The console is what an op
 - **The plant.** The tank, a trend of sensors A and B with the pump or valve, and the readings the detector uses: process, control network (packets, new devices, foreign writes) and the hard-wired site signals.
 - **Incidents.** The detector repeats its verdict every second; the console turns that into one incident per problem. An operator acknowledges it, adds notes and resolves it with an outcome (confirmed attack, confirmed fault, false alarm...). Closing an ATTACK as anything else needs a note saying how it was ruled out. An early warning (UNKNOWN) is closed into the firm answer that explains it.
 - **An audit log.** Every change is written with the time and the operator's name to `admin_logs/` (one JSON line per event), and the incident list downloads as CSV for the shift report.
+- **A tamper-evident evidence log.** After an incident the data is usually gone: Dragos's 2025 OT Year in Review found oil and gas tabletop exercises struggle most with *documenting* what happened. The console writes every state change, every detector answer (with its reason and MITRE technique), every operator action, and the readings (every 10 s while quiet, every second while something is wrong) to `admin_logs/evidence-*.jsonl` the moment they happen, so a console crash loses nothing. Each line carries a SHA-256 fingerprint of itself and of the line before it (a hash chain): change one value, delete or insert a line, and `python "FAULT OR ATTACK.py" --verify-log` names the first broken line (exit code 1). Only what the detector could see is recorded, never the simulator's hidden truth.
+- **An incident report.** Every incident has an *Incident report* button: one printable page (print or save as PDF) with the answer, confidence and evidence, why, the sequence of events, what the operators did, the playbook section, and the evidence log's check result and latest fingerprint, with lines to sign. Copy that fingerprint to the shift log or another computer; later `--verify-log FILE --expect FINGERPRINT` proves the log still holds it.
 - **A lab panel** (simulated plant only) for drills: start any fault, attack, physical or office-IT scenario, permanent, transient or intermittent. A *hidden* drill keeps the scenario secret until the instructor ends it; then the console says what it was and whether the detector was right, and resets the plant. The instructor can also change the speed, pause, and show the real level the control room cannot see.
 
 Each lab scenario was run as a drill on both plants (52 drills); the detector's answer was right in all 52.
@@ -266,6 +268,10 @@ focus on alarm management on small equipment such as pumps and motors.
 The playbook is a snapshot of a shared document; it is a student proposal, not legal advice.
 
 ## Known limits
+
+Evidence log:
+- **A hash chain shows tampering; it does not prevent it.** Someone with full control of the console laptop could rewrite the whole file and recompute every fingerprint, and `--verify-log` alone would pass it (tested in `tests/test_evidence.py`). The defence is a fingerprint kept somewhere else: the printed incident report, the shift log, or a second computer, checked with `--expect`. Writing the log to a separate, write-once log server is the production answer.
+- **It records what the console saw.** If a sensor message never arrived, or was forged before it reached the console, the log faithfully records the missing or forged value. It proves the record was not changed afterwards, not that the plant data was true.
 
 Physical side, found by the deeper tests:
 - **Theft under cover of a work order.** If the thief is on site legitimately (a work order is open), the theft is reported as a FAULT "slow leak", not as theft. Insider risk needs personnel security, not only sensors.

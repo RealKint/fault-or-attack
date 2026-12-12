@@ -30,6 +30,12 @@ Theme: **safety for oil and gas critical infrastructure**.
     NORMAL/FAULT/ATTACK/HUMAN/PHYSICAL/IT/UNKNOWN banner, incidents with ack/notes/resolve, alarm list with
     triage (`alarms.py`), per-incident sequence-of-events CSV (`soe.py`, `/api/incidents/<id>/soe.csv`),
     audit log in `admin_logs/` (git-ignored), CSV playback, lab panel for drills.
+    Evidence log (`fault_or_attack/evidence.py`, added 12 Dec 2026 from the Dragos 2025 OT YIR "Document" gap):
+    `IncidentLog` creates `admin_logs/evidence-*.jsonl` beside the audit log; SoeRecorder events, incident audit
+    lines, detector answers on change and readings (`VISIBLE_FIELDS` only; every `READING_EVERY` 10 s, every second
+    while busy) are SHA-256 hash-chained. `--verify-log [FILE] [--expect HASH]` (exit 1 = tampered). Printable
+    incident report `admin/report.py` at `/api/incidents/<id>/report.html` (condenses per-second repeats; logs a
+    "report" entry, shows the latest fingerprint). Tests: `tests/test_evidence.py`. Not a detector change.
     Standard library only. Shows High/Medium/Low confidence with the evidence behind it.
     `admin/demos.py` holds the 3 one-click stage demos (fault = `leak`, attack = `command`,
     tricky = `stealth`); a test checks each still shows what its button text promises, so
@@ -139,6 +145,7 @@ python "FAULT OR ATTACK.py" --stage                 # ONE-command stage demo: DC
 python "FAULT OR ATTACK.py" --dcs                   # simulated DCS on OPC UA (needs: python -m pip install asyncua)
 python "FAULT OR ATTACK.py" --admin --opcua         # console reading the DCS over OPC UA, read-only
 python "FAULT OR ATTACK.py" --opcua-attack pump-on  # lab attack through the DCS (browse|pump-on|pump-off|overfill|reset-fill|flood)
+python "FAULT OR ATTACK.py" --verify-log      # check the newest evidence log has not been changed
 python "FAULT OR ATTACK.py" --web             # regenerate web/data.js
 python -m unittest discover -s tests          # tests (2 skip without matplotlib)
 python -m http.server 8765 --directory web    # serve the website locally
