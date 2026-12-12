@@ -9,6 +9,7 @@ from statistics import correlation, mean, median, pstdev
 from .config import Config
 from .plant import Record, choose_reading, pi_step
 from .scenarios import ATTACK_TECHNIQUES, RESPONSES
+from .signals import NETWORK_INPUTS, RULE_INPUTS, has_signals, missing_essentials
 
 
 UNCONFIRMED = "unconfirmed"   # _sensor_live(): waited long enough, still no probe confirmed sensor A
@@ -25,7 +26,7 @@ FAMILY = {
     "_decoy_contact": NETWORK, "_blocked_attempt": NETWORK, "_password_guessing": NETWORK,
     "_alarm_suppression": NETWORK,
     "_pump_without_command": CONTROL, "_valve_tracking": CONTROL, "_control_law": CONTROL,
-    "_probe_echo": CONTROL, "_ignores_valve": CONTROL, "_pump_no_run": CONTROL,
+    "_probe_echo": CONTROL, "_ignores_valve": CONTROL, "_pump_no_run": CONTROL, "_seal_position": CONTROL,
 }
 # Checks that keep memory between seconds. Grading runs checks that normally would not run that second, so it saves
 # these first and puts them back afterwards: working out the confidence must never change a later verdict.
@@ -155,9 +156,10 @@ class FaultOrAttackDetector:
             self.login_refusals.append((rec.tick, rec.blocked_logins))
         if rec.work_order:
             self.last_planned = rec.tick
-        if rec.door and not rec.work_order:
+        # "No work order" only counts when the work-order input was really recorded (signals.py).
+        if rec.door and has_signals(rec, "door", "work_order") and not rec.work_order:
             self.last_unplanned = rec.tick
-        if rec.tamper and not rec.work_order:
+        if rec.tamper and has_signals(rec, "tamper", "work_order") and not rec.work_order:
             # Someone opened an instrument housing with no work order: they were on site, and sensor B can no
             # longer vouch for anything until a technician has checked it (here: until the detector is restarted).
             self.last_unplanned = rec.tick
@@ -178,12 +180,17 @@ class FaultOrAttackDetector:
             self.flat_run = 1
         while self.freeze_ends and rec.tick - self.freeze_ends[0] > 60:
             self.freeze_ends.popleft()
-        self._check_probe()
+        if self._ready("_probe_echo"):
+            self._check_probe()
+        else:
+            self.probe_results.clear()
+            self.probe_log.clear()
+            self.pending_probe, self.strong_miss = None, False
         self._remember_window()
         if cfg.control == "pid":
             self._update_control_checks(rec)
         rules = (self._site_switches, self._physical_damage, self._power, self._network, self._it_spread,
-                 self._alarm_suppression, self._foreign_writes, self._pump_without_command,
+                 self._alarm_suppression, self._foreign_writes, self._seal_position, self._pump_without_command,
                  self._valve_tracking, self._control_law,
                  self._replay, self._probe_echo, self._ignores_valve, self._physics_violation,
                  self._hardwired_witness, self._pump_no_run,
@@ -191,6 +198,8 @@ class FaultOrAttackDetector:
                  self._slow_balance, self._wall_thinning, self._water_layer, self._bund_leak, self._decoy_contact,
                  self._password_guessing, self._blocked_attempt, self._it_only)
         for i, rule in enumerate(rules):
+            if not self._ready(rule.__name__):
+                continue                   # an input this check needs was not measured: it cannot be evidence
             raw = rule()
             if raw:
                 self._note_alarm(rec.tick)
@@ -211,6 +220,16 @@ class FaultOrAttackDetector:
         if rec.screen_alarm:
             return Verdict(rec.tick, "UNKNOWN", "Unexplained alarm", f"'{rec.screen_alarm}' with no known signature.",
                            confidence="Low")
+        if rec.observed_fields is not None:
+            missing = missing_essentials(rec)
+            if missing:
+                return Verdict(rec.tick, "UNKNOWN", "Monitoring incomplete",
+                               "These inputs are not being measured: " + ", ".join(missing) + ". Checks that need "
+                               "them are switched off, so silence here would not mean the plant is fine. Restore the "
+                               "inputs; absence of data is not an all-clear.",
+                               action="Check the plant in the field and restore the missing measurements before "
+                                      "relying on the detector.",
+                               confidence="Low", evidence=["Input availability: missing measurements"])
         return None
 
     # --- confidence --------------------------------------------------------
@@ -256,6 +275,8 @@ class FaultOrAttackDetector:
         saved = {name: getattr(self, name) for name in _CHECK_MEMORY}
         try:
             for other in later_rules:
+                if not self._ready(other.__name__):
+                    continue
                 v = other()
                 if v:
                     count(v, FAMILY[other.__name__])
@@ -283,6 +304,36 @@ class FaultOrAttackDetector:
         verdict.conflicts = conflicts
 
     # --- helpers -----------------------------------------------------------
+    def _ready(self, rule: str) -> bool:
+        """May this check run? Only if every input it needs was measured, now and over the history it reads
+        (signals.RULE_INPUTS). Simulated plants measure everything, so for them this is always True."""
+        cur, cfg = self.h[-1], self.cfg
+        if cur.observed_fields is None:
+            return True
+        names = RULE_INPUTS[rule]
+        if cfg.control == "pid" and rule in ("_physics_violation", "_mass_balance", "_slow_balance",
+                                             "_hardwired_witness", "_probe_echo", "_it_only"):
+            names += ("valve_pos",)
+        window = max(cfg.window + 1, cfg.fault_fit + 1, cfg.flatline_ticks)
+        if rule in ("_site_switches", "_power", "_foreign_writes", "_outflow_high", "_alarm_suppression",
+                    "_decoy_contact", "_password_guessing", "_blocked_attempt"):
+            window = 1
+        elif rule in ("_pump_no_run", "_pump_without_command", "_valve_tracking", "_seal_position"):
+            window = 2
+        elif rule in ("_slow_balance", "_wall_thinning", "_water_layer", "_bund_leak"):
+            window = cfg.slow_window + 1
+        elif rule == "_it_only":
+            window = max(cfg.it_confirm + 1, cur.tick - (self.it_since or 0) + 1)
+        elif rule == "_ignores_valve":
+            window = cfg.link_window + 1
+        elif rule == "_freezing":
+            window = 60
+        return all(has_signals(r, *names) for r in self.h[-window:])
+
+    def _network_known(self, n: int) -> bool:
+        """Were the network inputs measured over the last n seconds? If not, a quiet network is unknown."""
+        return all(has_signals(r, *NETWORK_INPUTS) for r in self.h[-n:])
+
     def _v(self, label: str, culprit: str, reason: str) -> Verdict:
         return Verdict(self.h[-1].tick, label, culprit, reason)
 
@@ -326,6 +377,8 @@ class FaultOrAttackDetector:
         if v.label not in ("FAULT", "ATTACK") or self.last_unplanned is None:
             return v
         cfg = self.cfg
+        if not self._network_known(cfg.access_window):
+            return v                       # without a network record, "nothing happened on the network" is unknown
         since = v.tick - self.last_unplanned
         network = (self.last_new_device is not None and v.tick - self.last_new_device <= cfg.access_window) \
             or any(r.unknown_writes for r in self.h[-cfg.access_window:]) \
@@ -455,6 +508,9 @@ class FaultOrAttackDetector:
         Expected change = inflow (pump feedback, plus valve position in PID mode) minus the metered
         outflow. Error = what sensor A actually did minus that. Healthy: only sensor noise, about 0.
         """
+        needed = ("sensor", "pump_feedback", "outflow") + (("valve_pos",) if self.cfg.control == "pid" else ())
+        if not has_signals(prev, *needed) or not has_signals(cur, "sensor"):
+            return None
         if prev.sensor is None or cur.sensor is None or prev.outflow is None:
             return None
         if not (0.5 < prev.sensor < 99.5 and 0.5 < cur.sensor < 99.5):
@@ -476,7 +532,11 @@ class FaultOrAttackDetector:
         """PID mode: replay the controller's own law on the readings it received, and the valve's
         known lag on its command, and count how often reality disagrees."""
         cfg = self.cfg
-        if rec.power_ok:
+        if not self._ready("_control_law"):
+            self.law_misses = 0
+            self.e_prev_hat = None
+            self.u_hat = rec.valve_cmd if rec.valve_cmd is not None else 100 * cfg.demand / cfg.pump_flow
+        elif rec.power_ok:
             trusted = choose_reading(rec.sensor, rec.sensor_b, self.rx_hat, cfg)[0]
             if rec.sensor is not None:
                 self.rx_hat = rec.sensor
@@ -486,7 +546,8 @@ class FaultOrAttackDetector:
             self.law_misses = self.law_misses + 1 if off else 0
         else:
             self.law_misses = 0
-        if len(self.h) >= 2 and rec.valve_pos is not None and self.h[-2].valve_pos is not None and rec.power_ok:
+        if (len(self.h) >= 2 and self._ready("_valve_tracking") and rec.valve_cmd is not None
+                and rec.valve_pos is not None and self.h[-2].valve_pos is not None and rec.power_ok):
             prev = self.h[-2]
             predicted = prev.valve_pos + cfg.valve_lag * (rec.valve_cmd - prev.valve_pos)
             self.track_misses = self.track_misses + 1 if abs(rec.valve_pos - predicted) > cfg.tracking_limit else 0
@@ -551,6 +612,8 @@ class FaultOrAttackDetector:
         and the first one that says something different is reported alongside it."""
         for rule in (self._site_switches, self._physical_damage, self._slow_balance, self._wall_thinning,
                      self._water_layer, self._bund_leak):
+            if not self._ready(rule.__name__):
+                continue
             v = rule()
             if v and v.label != "UNKNOWN" and (v.label, v.culprit) != (main.label, main.culprit):
                 return v
@@ -720,6 +783,9 @@ class FaultOrAttackDetector:
             return None
         if self.trouble_since_it or self.writes_since_it or (self.last_new_device is not None and self.last_new_device >= self.it_since):
             return None
+        if r.observed_fields is not None and any(
+                x.sensor is None or x.sensor_b is None for x in self.h[-cfg.it_confirm - 1:]):
+            return None                    # recorded data: both level sensors must have reported the whole minute
         return self._v("IT", "Office IT hit, plant fine",
                        f"An office IT incident has been open for {r.tick - self.it_since} s. Since then every plant "
                        "check has passed: the water balance closes, the sensors agree, no new device has joined the "
@@ -813,9 +879,44 @@ class FaultOrAttackDetector:
             return self._v("ATTACK", "Command injection",
                            "The pump or valve received write commands from a host that is not the controller.")
 
+    def _seal_position(self):
+        """Two-tank planning model (rig_model.py, from Azhan's branch): the seal's reed switch disagrees with the
+        controller's command for two seconds in a row. The switch is evidence of position, not proof of intent."""
+        last = self.h[-2:]
+        if len(last) < 2 or not all(has_signals(r, "seal_cmd", "seal_open") for r in last):
+            return None
+        if not all(r.seal_open != r.seal_cmd for r in last):
+            return None
+        r = last[-1]
+        if any((x.seal_cmd, x.seal_open) != (r.seal_cmd, r.seal_open) for x in last):
+            return None
+        if not r.seal_open:
+            return self._v("FAULT", "Seal not following command",
+                           "The controller asked the seal to open, but the reed switch still reports closed. "
+                           "Check the actuator, power supply and switch alignment.")
+        if any(x.unknown_writes and has_signals(x, "unknown_writes") for x in self.h[-self.cfg.window:]):
+            return self._v("ATTACK", "Unauthorised seal control",
+                           "The reed switch reports the seal open although the controller commanded it closed, "
+                           "and a foreign write was recorded recently. Identify the sender and preserve the logs.")
+        network_known = self._network_known(self.cfg.window)
+        network_seen = any(x.new_devices or x.unknown_writes for x in self.h[-self.cfg.window:])
+        if (network_known and not network_seen and self.last_unplanned is not None
+                and r.tick - self.last_unplanned <= self.cfg.access_window):
+            return self._v("PHYSICAL", "Seal opened after unplanned access",
+                           "The seal opened without a controller command after unplanned site access. "
+                           "No foreign write or new device was recorded in the recent window. "
+                           "Investigate on-site interference; check the actuator and reed switch too.")
+        return self._v("UNKNOWN", "Seal open without command",
+                       "The reed switch reports open while the controller commanded closed. "
+                       "A mechanical failure, switch fault or deliberate opening could cause this. "
+                       "Check the physical position, maintenance record and command logs.")
+
     def _network_quiet(self, tick: int) -> bool:
-        """No network or IT evidence recently: no foreign writes, no new device, no decoy contact, no IT incident."""
+        """No network or IT evidence recently: no foreign writes, no new device, no decoy contact, no IT incident.
+        Without a network record (signals.py) the network is not known to be quiet, so this is False."""
         cfg = self.cfg
+        if not self._network_known(cfg.fusion_window):
+            return False
         return not (any(r.unknown_writes for r in self.h[-cfg.fusion_window:])
                     or (self.last_new_device is not None and tick - self.last_new_device <= cfg.fusion_window)
                     or self._decoy_recent(tick) or self._blocked_recent(tick)
@@ -974,6 +1075,8 @@ class FaultOrAttackDetector:
 
     def _outflow_high(self):
         r = self.h[-1]
+        if has_signals(r, "seal_cmd", "seal_open"):
+            return None  # two-tank model: transfer through a monitored seal is judged by command/position and balance
         if r.outflow is not None and r.outflow > self.cfg.demand + 1.0:
             return self._v("FAULT", "Valve stuck open",
                            f"The outflow meter reads {r.outflow:.1f}%/s against a normal demand of "

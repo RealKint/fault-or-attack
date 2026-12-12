@@ -96,7 +96,9 @@ class RigSource:
         self.hosts_seen: set[str] = set()
         self.latest: tuple[float, dict] | None = None      # (arrival time, row) of the newest trusted reading
         self.events: list[str] = []
-        self.builder = RowBuilder(cfg)
+        # Track which inputs the rig really sends: without pump feedback or an outflow meter the console says
+        # "Monitoring incomplete" instead of staying silent (signals.py; README Known limits).
+        self.builder = RowBuilder(cfg, track_inputs=True)
         self.tick = 0
         self.record_path: Path | None = None
         if record_dir is not None:
@@ -153,6 +155,10 @@ class RigSource:
             for key, field in NUMBER_KEYS.items():
                 if data.get(key) is not None:
                     row[field] = float(data[key])
+            # An inference, not a measurement: a reading arriving means the board and its sensors are powered. The
+            # rig has no power monitor, so without this the link-failure and forced-pump checks (which rule out a
+            # power cut first) would be switched off by input tracking. A rig that sends "power_ok" overrides it.
+            row.setdefault("power_ok", True)
         except (TypeError, ValueError) as e:
             return 400, {"ok": False, "error": str(e)}
         with self.lock:

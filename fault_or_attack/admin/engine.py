@@ -95,7 +95,10 @@ class Engine:
         - the detector's full answer (reason, evidence, MITRE) each time it changes."""
         busy = v is not None or self.log.headline() is not None
         if busy or self.clock % READING_EVERY == 0:
-            self.evidence.append("reading", second=self.clock, **{k: getattr(rec, k) for k in VISIBLE_FIELDS})
+            seen = rec.observed_fields            # recorded/live data: an input that was not measured is logged blank
+            self.evidence.append("reading", second=self.clock,
+                                 **{k: getattr(rec, k) if seen is None or k in seen or k == "tick" else None
+                                    for k in VISIBLE_FIELDS})
         answer = None if v is None else (v.label, v.culprit, v.confidence)
         if answer is not None and answer != self._last_answer:
             self.evidence.append("verdict", second=self.clock, label=v.label, culprit=v.culprit,

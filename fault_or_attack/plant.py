@@ -90,6 +90,11 @@ class Record:
     alarm_shelved: bool = False       # the high/low level alarms are shelved right now
     shelve_authorised: bool = False   # the DCS logged the shelve as done by an authorised engineer account
     hidden_alarm: str | None = None   # the level alarm the shelve is hiding from the operator this second
+    # Input availability (signals.py): the inputs really measured this second. None = simulator, everything measured.
+    observed_fields: frozenset[str] | None = None
+    # Two-tank planning model (rig_model.py): the seal between the tanks.
+    seal_cmd: bool | None = None      # controller's seal-open command
+    seal_open: bool | None = None     # independent reed-switch feedback: the seal is open
 
 
 def screen_alarm(trusted: float, power_ok: bool, mismatch: bool, a_lost: bool, backup: bool,

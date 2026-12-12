@@ -14,6 +14,7 @@ return None while it waits for the next reading, instead of meaning "the data ha
 from __future__ import annotations
 
 import csv
+import math
 from collections import deque
 from dataclasses import fields, replace
 
@@ -30,10 +31,12 @@ VISIBLE_FIELDS = (
     "tick", "sensor", "sensor_b", "pump_cmd", "pump_feedback", "outflow", "packets", "unknown_writes", "new_devices",
     "probe", "power_ok", "valve_cmd", "valve_pos", "switch_high", "switch_low", "tamper", "door", "work_order",
     "bypass", "gas_alarm", "bund", "interface", "wall", "it_alert", "decoy_hits", "decoy_writes",
-    "blocked_logins", "blocked_writes", "alarm_shelved", "shelve_authorised",
+    "blocked_logins", "blocked_writes", "alarm_shelved", "shelve_authorised", "seal_cmd", "seal_open",
 )
 BOOL_FIELDS = {"pump_cmd", "pump_feedback", "probe", "power_ok", "switch_high", "switch_low", "tamper", "door",
-               "work_order", "bypass", "gas_alarm", "it_alert", "alarm_shelved", "shelve_authorised"}
+               "work_order", "bypass", "gas_alarm", "it_alert", "alarm_shelved", "shelve_authorised", "seal_cmd",
+               "seal_open"}
+PERCENT_FIELDS = {"sensor", "sensor_b", "valve_cmd", "valve_pos", "interface", "wall"}
 INT_FIELDS = {"tick", "packets", "unknown_writes", "new_devices", "decoy_hits", "decoy_writes", "blocked_logins",
               "blocked_writes"}
 
@@ -122,16 +125,28 @@ def _parse(name: str, text: str):
             return True
         if low in ("0", "false", "no", "off", "n", "f"):
             return False
+        if low not in ("0.0", "1.0"):
+            raise ValueError("expected a boolean (0/1, true/false, on/off)")
         return float(text) != 0
+    number = float(text)
+    if not math.isfinite(number):
+        raise ValueError("expected a finite number")
     if name in INT_FIELDS:
-        return int(float(text))
-    return float(text)
+        if number < 0 or not number.is_integer():
+            raise ValueError("expected a non-negative integer")
+        return int(number)
+    if name in PERCENT_FIELDS and not 0 <= number <= 100:
+        raise ValueError("expected a percentage between 0 and 100")
+    if name in ("outflow", "bund") and number < 0:
+        raise ValueError("expected a non-negative reading")
+    return number
 
 
 class CsvSource:
-    """Recorded readings played back in order. Missing columns get a quiet default (no network events, power on,
-    no site signals). The detector only ever sees what a control room could see, so the hidden truth fields of
-    the Record are filled with neutral values that nothing reads."""
+    """Recorded readings at one-second intervals, played back in order. Columns the file does not have get a quiet
+    default so the Record is complete, but the Record also says which inputs were really measured
+    (observed_fields, signals.py): the detector never treats a default as a measurement. Values are checked for
+    the project's units, and a bad value is reported with its line and column (from Azhan's branch)."""
 
     kind = "recorded"
     lab = False
@@ -141,20 +156,41 @@ class CsvSource:
         with open(path, newline="", encoding="utf-8-sig") as f:
             reader = csv.DictReader(f)
             header = reader.fieldnames or []
+            if len(set(header)) != len(header):
+                raise ValueError(f"{path}: duplicate column names")
             rename = {v: k for k, v in (column_map or {}).items()}   # file column -> our field
             cols = {rename.get(c, c).strip(): c for c in header}
+            if len(cols) != len(header):
+                raise ValueError(f"{path}: the column mapping gives more than one column the same name")
             if "sensor" not in cols:
                 raise ValueError(f"{path}: needs a 'sensor' column (sensor A's level in %). Found: {header}. "
                                  "Use --columns to map your own names, e.g. --columns sensor=LIT101,pump_cmd=P101")
             self.rows = []
-            for row in reader:
-                self.rows.append({k: _parse(k, row[c]) for k, c in cols.items() if k in VISIBLE_FIELDS})
+            previous_tick = None
+            for line, row in enumerate(reader, 2):
+                parsed = {}
+                for k, c in cols.items():
+                    if k not in VISIBLE_FIELDS:
+                        continue
+                    try:
+                        parsed[k] = _parse(k, row[c])
+                    except (ValueError, TypeError) as e:
+                        raise ValueError(f"{path}, line {line}, column {c}: {e}") from None
+                if "tick" in cols:
+                    tick = parsed.get("tick")
+                    if tick is None:
+                        raise ValueError(f"{path}, line {line}: tick is missing")
+                    if previous_tick is not None and tick != previous_tick + 1:
+                        raise ValueError(f"{path}, line {line}: ticks must advance by exactly one second; "
+                                         "resample the file before playback")
+                    previous_tick = tick
+                self.rows.append(parsed)
         if not self.rows:
             raise ValueError(f"{path}: no data rows")
         self.columns = sorted(k for k in cols if k in VISIBLE_FIELDS)
         self.i = 0
         self.tick = 0
-        self.builder = RowBuilder(cfg)
+        self.builder = RowBuilder(cfg, track_inputs=True)
 
     @property
     def finished(self) -> bool:
@@ -178,10 +214,16 @@ class RowBuilder:
     """Turns one row of visible readings (a dict of VISIBLE_FIELDS, any of them missing) into a Record. Missing columns
     get a quiet default (no network events, power on, no site signals). The detector only ever sees what a control
     room could see, so the hidden truth fields of the Record are filled with neutral values that nothing reads.
-    Shared by recorded data (CsvSource) and the live rig (rig.RigSource)."""
+    Shared by recorded data (CsvSource), the live rig (rig.RigSource) and the OPC UA reader.
 
-    def __init__(self, cfg: Config):
+    track_inputs=True also records which inputs the row really carried (Record.observed_fields), so the detector
+    switches off checks whose inputs were not measured and says "Monitoring incomplete" (signals.py). On for CSV
+    playback and the live rig. Off for OPC UA for now: it reads the DCS's own counters but not the wider network
+    (no new_devices), so it would always report incomplete monitoring (README Known limits)."""
+
+    def __init__(self, cfg: Config, track_inputs: bool = False):
         self.cfg = cfg
+        self.track_inputs = track_inputs
         self.last_rx = cfg.start_level
         self.duty_window: deque[float] = deque(maxlen=cfg.duty_window)
 
@@ -214,6 +256,9 @@ class RowBuilder:
             interface=row.get("interface"), wall=row.get("wall"), it_alert=get("it_alert", False),
             decoy_hits=get("decoy_hits", 0), decoy_writes=get("decoy_writes", 0),
             blocked_logins=get("blocked_logins", 0), blocked_writes=get("blocked_writes", 0),
+            observed_fields=frozenset(k for k, value in row.items() if value is not None or k in ("sensor", "sensor_b"))
+            if self.track_inputs else None,
+            seal_cmd=row.get("seal_cmd"), seal_open=row.get("seal_open"),
         )
 
 

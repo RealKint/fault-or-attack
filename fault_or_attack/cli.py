@@ -80,6 +80,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--web", action="store_true",
                    help="record every demonstration for the website (writes web/data.js; open web/index.html). "
                         "Use --eval SEEDS to change how many seeds the results section scores (default 20)")
+    p.add_argument("--rig-model", metavar="FILE.json",
+                   help="run the seven two-tank planning cases (rig_model.py) through the real detector and export "
+                        "readings, verdicts and assumptions; uses --ticks, --inject-at and --seed. No hardware needed")
     adm = p.add_argument_group("admin console (control-room screen in your browser)")
     adm.add_argument("--admin", action="store_true",
                      help="start the admin console: live readings, the detector's verdicts, incidents to acknowledge "
@@ -174,6 +177,9 @@ def main(argv: list[str] | None = None) -> None:
         p.error("--expect goes with --verify-log")
     if args.verify_log is not None:
         _verify_log(p, args.verify_log, args.expect)
+        return
+    if args.rig_model:
+        _rig_model(p, args)
         return
     if args.stage:
         from .opcua.stage import run_stage
@@ -360,6 +366,26 @@ def main(argv: list[str] | None = None) -> None:
     print_single(sim, records)
     if want_plot:
         plot_single(sim, records, args.plot, args.save)
+
+
+def _rig_model(p: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """--rig-model: Azhan's two-tank planning model, every case through the real detector, exported as JSON."""
+    clashes = [flag for flag, used in (("--admin", args.admin), ("--web", args.web), ("--realistic", args.realistic),
+                                       ("--fault", args.fault), ("--attack", args.attack), ("--all", args.all),
+                                       ("--eval", args.eval is not None), ("--live", args.live),
+                                       ("--rig", args.rig), ("--replay-csv", args.replay_csv)) if used]
+    if clashes:
+        p.error("--rig-model runs its own two-tank model; it cannot be combined with " + ", ".join(clashes))
+    from .rig_model import export_rig
+    try:
+        report = export_rig(args.rig_model, args.ticks, args.inject_at, args.seed)
+    except (ValueError, OSError) as error:
+        p.error(str(error))
+    for case in report["cases"].values():
+        first = case["first_firm_verdict"]
+        answer = f"{first['label']}: {first['culprit']} at {first['tick']} s" if first else "no firm verdict"
+        print(f"{case['name']}: {answer}; mass error {case['max_mass_error_l']:.2e} L")
+    print(f"Wrote {args.rig_model}. These are simulated results, not hardware validation.")
 
 
 def _verify_log(p: argparse.ArgumentParser, path: str, expect: str | None) -> None:

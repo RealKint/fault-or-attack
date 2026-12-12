@@ -152,8 +152,9 @@ class RigDetectionTests(unittest.TestCase):
 
     def test_rig_as_bought_misses_slow_faults_and_spoofing(self):
         """Known limit, measured 10 Dec 2026: with no outflow meter the mass balance cannot run, so a leak, a drifting
-        sensor and a spoofed level give no answer at all, and the float-switch witness (which needs the mass balance)
-        stays silent while the tank overflows. If this test starts failing, the limit has been fixed: update it."""
+        sensor and a spoofed level give no firm answer, and the float-switch witness (which needs the mass balance)
+        stays silent while the tank overflows. Since 12 Dec 2026 the console at least shows UNKNOWN "Monitoring
+        incomplete" (signals.py) instead of nothing. If this test starts failing, the limit has been fixed: update it."""
         for scenario in ("leak", "drift", "spoof"):
             self.assertEqual(self.run_rig(scenario), [], scenario)
 

@@ -80,7 +80,9 @@ python "FAULT OR ATTACK.py" --admin --replay-csv spoof.csv
 python "FAULT OR ATTACK.py" --admin --replay-csv historian.csv --columns sensor=LIT101,pump_cmd=P101
 ```
 
-Only a `sensor` column (sensor A, in %) is required. The others the detector can use are `tick, sensor_b, pump_cmd, pump_feedback, outflow, packets, unknown_writes, new_devices, probe, power_ok, valve_cmd, valve_pos, switch_high, switch_low, tamper, door, work_order, bypass, gas_alarm, bund, interface, wall, it_alert`; a missing column means "no signal" (for example, no network evidence). Add `--realistic` for a valve-controlled plant. This is the input a Modbus or historian connection would feed (see `research_notes/Ideas for later/Test on real Modbus traffic.md`).
+Only a `sensor` column (sensor A, in %) is required. The others the detector can use are `tick, sensor_b, pump_cmd, pump_feedback, outflow, packets, unknown_writes, new_devices, probe, power_ok, valve_cmd, valve_pos, switch_high, switch_low, tamper, door, work_order, bypass, gas_alarm, bund, interface, wall, it_alert, decoy_hits, decoy_writes, blocked_logins, blocked_writes, alarm_shelved, shelve_authorised, seal_cmd, seal_open`. Add `--realistic` for a valve-controlled plant. This is the input a Modbus or historian connection would feed (see `research_notes/Ideas for later/Test on real Modbus traffic.md`).
+
+**Missing inputs stay unknown** (by Azhan, from his `codex/prototype-evidence` branch). A missing column, or a blank cell, is not evidence: a recording with no network log cannot show the network was quiet, and one with no motor-feedback column cannot show the motor followed its command. So every check runs only when all the inputs it needs were really recorded (`fault_or_attack/signals.py`), and when essential inputs are missing and nothing stronger is found the console says **UNKNOWN, "Monitoring incomplete"** and names them, instead of staying silent. Without a network record, "nothing happened on the network" is unknown too, so a symptom is not excused as a fault or as the maintenance crew. The live rig (`--rig`) works the same way. Values are checked for the project's units (levels and valve positions 0–100 %, counts as whole numbers, ticks one second apart), and a bad value is reported with its line and column. The simulator measures everything, so every published result is unchanged.
 
 **Sharing it on a network.** It listens on this computer only. `--host 0.0.0.0 --password SECRET` lets other computers in the room open it; it refuses to do that without a password. The password travels unencrypted (plain HTTP), so use it only on a lab network you trust.
 
@@ -142,6 +144,28 @@ python "FAULT OR ATTACK.py" --opcua-attack pump-on --opcua-password CONSOLE_PW  
 
 Secure mode means: only Basic256Sha256 Sign-and-Encrypt connections; no anonymous login; a read-only `console` account (all the detector needs) and an `engineer` account that may write. Leave out `--engineer-password` and nobody can write at all. Refused logins and refused writes are logged. The DCS makes its own certificate the first time, in `opcua_certs/` (git-ignored). It is lab-grade: passwords on the command line, and any client certificate is accepted; a real site would use its own accounts and a certificate trust list.
 
+## Planning the two-tank rig, and the sensor bench (by Azhan)
+
+**A two-tank planning model** (`fault_or_attack/rig_model.py`) for the proposed rig: a main tank, a reservoir, a return pump, a connecting seal with a reed switch, and a spill tray, accounted for in litres. Seven cases run through the real detector, sampled once a second; the verdicts are the detector's, not scripted:
+
+| Case | Expected answer |
+|---|---|
+| Seal closed, normal running | No verdict |
+| Main-tank leak | FAULT, from the water balance |
+| Seal forced open after unplanned access | PHYSICAL |
+| Foreign command opens the seal | ATTACK, from the recorded foreign write |
+| Seal opens with nothing to explain it | UNKNOWN: a position mismatch alone does not show intent |
+| Controller opens the seal under a work order | No verdict while command and position agree |
+| Controller asks to open, switch stays closed | FAULT: check the actuator, power and switch alignment |
+
+```bash
+python "FAULT OR ATTACK.py" --rig-model reports/rig_model.json
+```
+
+It writes the readings, verdicts, assumptions and the volume-accounting error for each case (liquid is never created or destroyed: tested over three tank sizes and two seeds). The capacities and flow coefficients are planning assumptions, not calibrated against the parts; sensor B and the reed switch are trusted witnesses in these cases.
+
+**The ESP32 sensor bench** (`hardware/`): Arduino sketches that show the sonar distance, the water probe and the MC-38 contact on an SH1106 OLED and print them over USB, with wiring tables and a 9 Dec 2026 serial capture in `data/bench/`. The detector and console do not read this stream yet; the live rig link (`--rig`) is the runlinc path.
+
 ## The website
 
 `web/` is a static site with the story, two games (find the leaking pipe, then fault or attack?), the results and a topology map. Open `web/index.html` in a browser, or serve the folder:
@@ -176,6 +200,7 @@ fault_or_attack/       the program: plant, detector, scenarios, evaluation, plot
 fault_or_attack/admin/ the control-room console: data sources, incidents, web server and page
 fault_or_attack/modbus/ Modbus lab: the tank's PLC on Modbus TCP, a decoy PLC, lab attacks
 fault_or_attack/opcua/ OPC UA: a simulated DCS, the read-only reader, lab attacks (needs asyncua)
+hardware/              ESP32 sensor bench sketches and wiring (Arduino IDE)
 tests/                 unit tests and saved expected outputs
 web/                   the website
 models/                3D plan of the tabletop rig (open in a browser; needs internet)
@@ -287,7 +312,8 @@ Admin console:
 - **No connection to a real plant.** It runs the simulator (optionally behind real Modbus TCP on the laptop, `--modbus`), plays back a CSV, watches the tabletop rig live (`--rig`: runlinc sends one reading a second over Wi-Fi; see `docs/runlinc rig sender.md`), or reads a DCS over OPC UA (`--opcua`). The OPC UA reader has only been tested against our own simulated DCS; it has never been connected to a real DCS or other industrial equipment.
 - **Who changed a setpoint comes from the DCS's own log.** A setpoint raised to 98 % is obeyed by the controller, so the physics stays consistent; it is caught because our simulated DCS publishes `DCS.SEC.UNAUTH_WRITES` (writes accepted from someone who is not an authorised engineer or workstation), read as a foreign write: ATTACK, "Command injection". A real DCS that does not publish such a counter needs a passive network tap or its audit log for this; without either, the overfill is only an UNKNOWN warning when the high-level alarm trips.
 - **Floods are judged from the DCS's request count.** The reader takes its own requests off, so normal reading is normal traffic. A busy DCS with other legitimate clients (an HMI, a historian) would add to that count; a real site would subtract those too, or use a network tap. Secure mode stops a flood from outsiders who cannot log in, but not a flood of connection attempts.
-- **The rig as bought cannot show every check.** It has no outflow meter and no pump feedback, so the mass balance cannot run. Measured through the rig link (10 Dec 2026, one seed): a leak, a drifting sensor, a spoofed level and a smart replay get no answer; a pump failure and a forced pump are named "sensor stuck"; the float-switch check stays silent too, because it needs the mass balance. With a pump current sensor and a drain flow meter added, all 12 main scenarios are caught within 9 s. The overfill must be stopped by the float switch wired into the pump's power, not by software.
+- **The rig as bought cannot show every check.** It has no outflow meter and no pump feedback, so the mass balance cannot run. Measured through the rig link (10 Dec 2026, one seed): a leak, a drifting sensor, a spoofed level and a smart replay get no answer; a pump failure and a forced pump are named "sensor stuck"; the float-switch check stays silent too, because it needs the mass balance. With a pump current sensor and a drain flow meter added, all 12 main scenarios are caught within 9 s. The overfill must be stopped by the float switch wired into the pump's power, not by software. Since 12 Dec 2026 the console says so on screen: with those inputs missing it shows **UNKNOWN, "Monitoring incomplete"** (naming them) whenever nothing stronger is found, so a quiet screen is never mistaken for a healthy tank. Re-measured through the rig link the same day (simulated readings, one seed): a healthy tank, a leak, a drifting sensor, a spoofed level and a smart replay all show "Monitoring incomplete" (honest, but still not caught); a pump failure and a forced pump are still named "sensor stuck". The rig has no power monitor, so a reading arriving is taken to mean the board is powered (`power_ok`), which keeps the link-failure and forced-pump checks working; a rig that sends `power_ok` overrides it.
+- **The OPC UA reader does not track missing inputs yet.** It reads the DCS's own counters but cannot see the wider network (no never-seen-before devices), so with input tracking on it would always report incomplete monitoring. It is off for OPC UA (`RowBuilder(track_inputs=False)`); a network tap feeding `new_devices` would let it be switched on.
 - **One shared password, plain HTTP.** Fine for a lab or a demo, not for a real control network, which would need named accounts, HTTPS and the site's own access control.
 - **Long runs.** The detector keeps every reading it has seen. Every 6 hours, while nothing is wrong, the console swaps in a fresh detector that has re-read the last hour; the page pauses for a few seconds while it does.
 

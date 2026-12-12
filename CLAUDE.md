@@ -62,6 +62,19 @@ Theme: **safety for oil and gas critical infrastructure**.
     `--fake-rig` sends simulator readings the same way. Rig code to paste: `docs/runlinc rig sender.md`.
     Without an outflow meter the mass balance (and the float-switch witness that depends on it) is
     off: see the README's Known limits and `tests/test_rig.py`.
+  - `signals.py` — input availability (ported 12 Dec 2026 from Azhan's `codex/prototype-evidence` branch, which
+    is NOT merged: it conflicts in 8 files). `Record.observed_fields` (None = simulator, everything measured) is set
+    by `RowBuilder(track_inputs=True)`: on for CsvSource and RigSource, OFF for OPC UA (it never sees new_devices, so
+    it would always say incomplete). `detector._ready()` skips a check unless `RULE_INPUTS` were measured over its
+    history window; essential inputs missing and nothing stronger = UNKNOWN "Monitoring incomplete";
+    `_network_quiet` / `_fuse_site` treat an unrecorded network as not quiet. A new detector rule needs a
+    `RULE_INPUTS` entry (KeyError otherwise). CsvSource validates units, duplicate columns and 1-s ticks.
+    Not ported from that branch: verdict wording changes ("suspected attack"), `explanation.py` / assessment,
+    `/api/report.json`, nulling unmeasured values in the console state.
+  - `rig_model.py` — Azhan's two-tank planning model (main tank, reservoir, seal + reed switch, tray), renamed from
+    his `rig.py`; `--rig-model FILE.json`. Seal inputs `seal_cmd`/`seal_open` and `detector._seal_position` only
+    act when those inputs exist. `hardware/` — his ESP32 bench sketches (Arduino; not read by the console).
+    Tests: `tests/test_input_availability.py`.
   - `hacker.py` — the hacker laptop's menu (`--hacker [IP]`, or `--hacker IP --do <action>`): probe, read the
     PLC, force the pump, overfill, flood (Modbus), and spoof a rig reading. Reuses `modbus/attacker.py`.
     `modbus.attacker.allowed_target` gates every attack to loopback or a private-LAN address; public internet
@@ -146,6 +159,7 @@ python "FAULT OR ATTACK.py" --dcs                   # simulated DCS on OPC UA (n
 python "FAULT OR ATTACK.py" --admin --opcua         # console reading the DCS over OPC UA, read-only
 python "FAULT OR ATTACK.py" --opcua-attack pump-on  # lab attack through the DCS (browse|pump-on|pump-off|overfill|reset-fill|flood)
 python "FAULT OR ATTACK.py" --verify-log      # check the newest evidence log has not been changed
+python "FAULT OR ATTACK.py" --rig-model reports/rig_model.json   # two-tank planning model, all seven cases
 python "FAULT OR ATTACK.py" --web             # regenerate web/data.js
 python -m unittest discover -s tests          # tests (2 skip without matplotlib)
 python -m http.server 8765 --directory web    # serve the website locally
