@@ -73,8 +73,9 @@ Theme: **safety for oil and gas critical infrastructure**.
     IT = "no effect detected", the site decides whether to keep running; same style applied to the decoy and
     blocked-attempt fusion messages) and `explanation.py` (basis / other causes / next checks / confidence note),
     extended to alarm suppression, password guessing and HUMAN, shown as section 3 of the incident report.
-    Still only on his branch: `/api/report.json`, nulling unmeasured values in the console state, the console
-    design sample `models/proposals/console-evidence-sample.html`.
+    His console design sample is in `models/proposals/` (committed with him as author, so he shows as a GitHub
+    contributor). Still only on his branch: `/api/report.json`, nulling unmeasured values in the console state.
+    Team (README "Team"): Zahin = project manager, Azhan Azman, Ahmed Wasif = slides.
   - `rig_model.py` — Azhan's two-tank planning model (main tank, reservoir, seal + reed switch, tray), renamed from
     his `rig.py`; `--rig-model FILE.json`. Seal inputs `seal_cmd`/`seal_open` and `detector._seal_position` only
     act when those inputs exist. `hardware/` — his ESP32 bench sketches (Arduino; not read by the console).

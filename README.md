@@ -206,6 +206,7 @@ hardware/              ESP32 sensor bench sketches and wiring (Arduino IDE)
 tests/                 unit tests and saved expected outputs
 web/                   the website
 models/                3D plan of the tabletop rig (open in a browser; needs internet)
+models/proposals/      console evidence design sample (a proposal; works offline)
 data/hai/              the real HAI 22.04 data (CC BY-SA 4.0, see its README)
 reports/               research reports and saved evaluation runs
 research_notes/        notes behind the reports
@@ -326,6 +327,14 @@ An insider who fakes a slow, smooth drift from a device that is already trusted 
 A pump that will not stop (it was running on command and kept running when switched OFF) is called a FAULT, "Pump will not stop", when the network is quiet, because that is how a pump relay with welded contacts behaves (`--fault relay`, 30 of 30 seeds). The cost: an attacker on an already-trusted device who forces the pump while it is already running looks the same and is also called a FAULT. Its advice, switch the pump off at its breaker by hand before anything else, is the safe move either way. A pump that starts while commanded OFF, or any foreign write, new device, decoy contact or open IT incident, still makes it an ATTACK. The headline results above are unchanged by this rule.
 
 An attacker who forges every networked signal consistently can only be caught by hard-wired witnesses (see the stress test). If they can also reach backup sensor B, nothing in this project catches them. The headline accuracy above is measured against attackers who do not adapt to the detector.
+
+## Team
+
+| Name | Role |
+|---|---|
+| Zahin | Project manager |
+| Azhan Azman | Missing-input checks ("Monitoring incomplete"), the "what this answer rests on" assessment and the honest verdict wording, the two-tank rig planning model, the ESP32 sensor bench (`hardware/`) and the console evidence design sample (`models/proposals/`) |
+| Ahmed Wasif | Slides |
 
 ## Credits
 
