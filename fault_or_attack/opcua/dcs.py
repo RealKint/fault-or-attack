@@ -9,10 +9,12 @@ the controller runs one step and the DCS updates its tags (see tags.py). A readi
 a Bad status code, as a real DCS marks a failed transmitter, instead of a made-up number.
 
 Like many DCS installs in the field, it runs with no OPC UA security (no encryption, anonymous login), so anyone
-who reaches it can read every tag and write the two writable ones:
-    T101.P101.FORCE   pump hand override: ON runs the pump whatever the controller says
-    T101.LIC101.SP    level setpoint / pump stops above this level, in %
-That is the weakness --opcua-attack shows. The DCS logs every write with the address it came from.
+who reaches it can read every tag and write the three writable ones:
+    T101.P101.FORCE          pump hand override: ON runs the pump whatever the controller says
+    T101.LIC101.SP           level setpoint / pump stops above this level, in %
+    T101.ALM.LEVEL.SHELVED   shelve the tank's level alarms (they expire by themselves after cfg.shelve_limit)
+That is the weakness --opcua-attack shows. The DCS logs every write with the address it came from, and publishes
+T101.ALM.LEVEL.SHELVE_AUTH: whether the current shelve came from the engineer account or an engineering workstation.
 
 --secure turns on the defence (see security.py): encryption only, no anonymous login, and a read-only console
 account. The same attack is then refused.
@@ -34,7 +36,7 @@ from ..plant import Record, TankSimulator
 from . import DEFAULT_PATH, DEFAULT_PORT, default_url, require
 from ._loop import LoopThread
 from .security import CERT_DIR
-from .tags import CLOCK_TAG, DIAG_TAGS, FILL_TAG, FORCE_TAG, NAMESPACE, PROCESS_TAGS, SECURITY_TAGS, TANK
+from .tags import CLOCK_TAG, DIAG_TAGS, FILL_TAG, FORCE_TAG, NAMESPACE, PROCESS_TAGS, SECURITY_TAGS, SHELVE_TAG, TANK
 
 CAPACITY = 200      # read requests a second the DCS can answer and still keep its sensor readings up to date
 
@@ -66,6 +68,7 @@ class SimDcs:
         self.requests_now = 0                    # read requests since the last plant second
         self.last: Record | None = None
         self.fill_applied = self._own_fill()
+        self.shelve_by_engineer = False          # the latest accepted write to the shelve tag came from an engineer
         self.server = None
         self._task = None
         self.loop = LoopThread("opcua-dcs")
@@ -112,6 +115,7 @@ class SimDcs:
         diag = await server.nodes.objects.add_object(ua.NodeId("DCS", idx), "DCS")
         self.n_security = {field: await diag.add_variable(ua.NodeId(tag, idx), tag, 0, ua.VariantType.UInt32)
                            for field, (tag, _) in {**SECURITY_TAGS, **DIAG_TAGS}.items()}
+        await self.nodes["alarm_shelved"][0].set_writable()
         await self.n_force.set_writable()
         await self.n_fill.set_writable()
         await server.start()
@@ -197,6 +201,13 @@ class SimDcs:
                 why = error or status.name
                 self.event(f"{who} tried to write {tag} = {value}: REFUSED ({why})")
                 continue
+            authorised = user == "engineer" or peer in self.known_hosts
+            if tag == SHELVE_TAG:
+                with self.lock:
+                    self.shelve_by_engineer = authorised
+                if value:
+                    self.event(f"TANK LEVEL ALARMS SHELVED by {who}"
+                               + (" (authorised; expires by itself)" if authorised else "   <- NOT AUTHORISED"))
             if user == "engineer":
                 flag = "   (engineer account: check there is a work order)"
             elif peer in self.known_hosts:
@@ -216,6 +227,13 @@ class SimDcs:
         from asyncua import ua
         s = self.sim
         s.forced = bool(await self.n_force.read_value())
+        shelve = bool(await self.nodes["alarm_shelved"][0].read_value())
+        if shelve and not s.shelved:
+            with self.lock:
+                by_engineer = self.shelve_by_engineer
+            s.shelve(authorised=by_engineer)
+        elif not shelve and s.shelved:
+            s.unshelve()
         fill = float(await self.n_fill.read_value())
         if fill != self.fill_applied:
             if 1.0 <= fill <= 100.0:
@@ -237,7 +255,10 @@ class SimDcs:
             self.event(f"OVERLOADED: {req} read requests this second (it can answer {self.capacity}); sensor "
                        "updates are being missed")
         self._overloaded = req > self.capacity
+        was_shelved = s.shelved
         rec = s.step()
+        if was_shelved and not s.shelved:
+            self.event(f"shelve on the tank level alarms EXPIRED after {s.cfg.shelve_limit} s: alarms back in service")
         bad = ua.StatusCode(ua.StatusCodes.BadNoCommunication)
         for field, (node, kind) in self.nodes.items():
             value = getattr(rec, field)

@@ -18,7 +18,7 @@ from collections import deque
 from dataclasses import fields, replace
 
 from ..config import Config
-from ..plant import Record, TankSimulator, choose_reading, classify, screen_alarm
+from ..plant import Record, TankSimulator, alarms_shown, choose_reading, classify
 from ..scenarios import KNOWN_SCENARIOS, MODES, REPLAYS
 
 
@@ -30,10 +30,10 @@ VISIBLE_FIELDS = (
     "tick", "sensor", "sensor_b", "pump_cmd", "pump_feedback", "outflow", "packets", "unknown_writes", "new_devices",
     "probe", "power_ok", "valve_cmd", "valve_pos", "switch_high", "switch_low", "tamper", "door", "work_order",
     "bypass", "gas_alarm", "bund", "interface", "wall", "it_alert", "decoy_hits", "decoy_writes",
-    "blocked_logins", "blocked_writes",
+    "blocked_logins", "blocked_writes", "alarm_shelved", "shelve_authorised",
 )
 BOOL_FIELDS = {"pump_cmd", "pump_feedback", "probe", "power_ok", "switch_high", "switch_low", "tamper", "door",
-               "work_order", "bypass", "gas_alarm", "it_alert"}
+               "work_order", "bypass", "gas_alarm", "it_alert", "alarm_shelved", "shelve_authorised"}
 INT_FIELDS = {"tick", "packets", "unknown_writes", "new_devices", "decoy_hits", "decoy_writes", "blocked_logins",
               "blocked_writes"}
 
@@ -46,7 +46,8 @@ LAB_GROUPS = {
     "Office IT incidents": ("it_hit", "it_spread", "it_fault"),
     "Human error (maintenance)": ("human_error",),
     "Nuisance alarms (alarm triage)": ("near_limit",),
-    "Planned work (should stay quiet)": ("bypass_planned",),
+    "Alarm suppression": ("suppress",),
+    "Planned work (should stay quiet)": ("bypass_planned", "shelve_planned"),
 }
 
 
@@ -197,6 +198,8 @@ class RowBuilder:
         self.duty_window.append(valve_cmd / 100 if valve_cmd is not None else (1.0 if pump_cmd else 0.0))
         duty = sum(self.duty_window) / len(self.duty_window)
         tone, status = classify(trusted, power_ok, mismatch, cfg, a_lost, sensor_b is not None)
+        shelved, authorised = get("alarm_shelved", False), get("shelve_authorised", False)
+        shown, hidden = alarms_shown(trusted, power_ok, mismatch, a_lost, sensor_b is not None, cfg, shelved)
         return Record(
             tick=tick, level=trusted, sensor=sensor, sensor_b=sensor_b, pump_cmd=pump_cmd,
             pump_flow=get("pump_feedback", pump_cmd), pump_feedback=get("pump_feedback", pump_cmd),
@@ -205,7 +208,7 @@ class RowBuilder:
             power_ok=power_ok, valve_cmd=valve_cmd, valve_pos=row.get("valve_pos"), valve_real=None,
             switch_high=get("switch_high", False), switch_low=get("switch_low", False),
             duty=duty, run_duty=duty, fault_active=False, tone=tone, status=status,
-            screen_alarm=screen_alarm(trusted, power_ok, mismatch, a_lost, sensor_b is not None, cfg),
+            screen_alarm=shown, alarm_shelved=shelved, shelve_authorised=authorised, hidden_alarm=hidden,
             tamper=get("tamper", False), door=get("door", False), work_order=get("work_order", False),
             bypass=get("bypass", False), gas_alarm=get("gas_alarm", False), bund=get("bund", 0.0),
             interface=row.get("interface"), wall=row.get("wall"), it_alert=get("it_alert", False),

@@ -92,8 +92,17 @@ Theme: **safety for oil and gas critical infrastructure**.
     following command" while a work order is open (`cfg.planned_grace`) and `_network_quiet` -> HUMAN "Manual action
     during maintenance". Scenario `human_error` (`scenarios.HUMAN_SCENARIOS`, scored separately, tests/test_human.py).
   - Alarm triage (`fault_or_attack/alarms.py`, engine `triage`, state `alarm_list`): chattering = 3+ activations in
-    60 s (ISA-18.2), fleeting, unexplained, explained; rate per 10 min, flood > 10 (EEMUA 191). Scenario
-    `near_limit` (`NUISANCE_SCENARIOS`, simple plant, kind UNKNOWN).
+    60 s and fleeting = 5 s are OUR thresholds (ISA-18.2 / EEMUA 191 want zero but give no number; never call them
+    "the ISA definition"); rate per 10 min: target 1, manageable 2, flood > 10 (both standards). Each alarm has a
+    priority + rationale (`alarms.RATIONALE`). Scenario `near_limit` (`NUISANCE_SCENARIOS`, kind UNKNOWN).
+  - Alarm suppression (ISA-18.2 11.7.2 / 16.5; MITRE T0878): Record `alarm_shelved`, `shelve_authorised`,
+    `hidden_alarm`; `TankSimulator.shelve()/unshelve()`, expiry `cfg.shelve_limit`; DCS tags
+    T101.ALM.LEVEL.SHELVED (writable) and .SHELVE_AUTH (set by the DCS from who wrote it);
+    `detector._alarm_suppression` (before `_foreign_writes`) -> ATTACK "Alarm suppression". Scenarios
+    `suppress` (ATTACK) and `shelve_planned` (NONE) in `ALARM_SCENARIOS`, not in headline scores. Hacker menu
+    16/17, `--opcua-attack silence/unsilence`. Tests: tests/test_alarm_suppression.py.
+  - Sources checked for alarm numbers: ANSI/ISA-18.2-2016 (copyrighted, never commit it) and Eni's 2021 alarm
+    management talk (EEMUA 191 figures side by side).
   - Sequence of events (`fault_or_attack/soe.py`, engine `soe_csv`): state changes only, with detector answers.
 - Electrical fault `relay` (`scenarios.ELECTRICAL_SCENARIOS`, simple plant only, not in the headline
   scores): pump relay welded shut. `detector._pump_without_command` tells "failed to stop" (running on

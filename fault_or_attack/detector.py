@@ -23,6 +23,7 @@ FAMILY = {
     "_drift_vs_backup": WITNESS, "_wall_thinning": WITNESS, "_water_layer": WITNESS, "_bund_leak": WITNESS,
     "_network": NETWORK, "_it_spread": NETWORK, "_foreign_writes": NETWORK, "_it_only": NETWORK,
     "_decoy_contact": NETWORK, "_blocked_attempt": NETWORK, "_password_guessing": NETWORK,
+    "_alarm_suppression": NETWORK,
     "_pump_without_command": CONTROL, "_valve_tracking": CONTROL, "_control_law": CONTROL,
     "_probe_echo": CONTROL, "_ignores_valve": CONTROL, "_pump_no_run": CONTROL,
 }
@@ -182,7 +183,7 @@ class FaultOrAttackDetector:
         if cfg.control == "pid":
             self._update_control_checks(rec)
         rules = (self._site_switches, self._physical_damage, self._power, self._network, self._it_spread,
-                 self._foreign_writes, self._pump_without_command,
+                 self._alarm_suppression, self._foreign_writes, self._pump_without_command,
                  self._valve_tracking, self._control_law,
                  self._replay, self._probe_echo, self._ignores_valve, self._physics_violation,
                  self._hardwired_witness, self._pump_no_run,
@@ -788,6 +789,24 @@ class FaultOrAttackDetector:
             action = ("Keep running: the plant is unaffected. Ask whether someone is setting up a new connection. If "
                       "not, find the machine and call the cybersecurity team; report repeated attempts to BruCERT.")
         return Verdict(tick, "UNKNOWN", culprit, reason, action=action)
+
+    def _alarm_suppression(self):
+        """The tank's level alarms are shelved and the DCS's log shows no authorised engineer did it. ISA-18.2 says
+        unauthorised suppression of an alarm must never happen, and silencing the alarms first is a known step in
+        attacks on industrial plants (MITRE ATT&CK for ICS T0878), so it is an ATTACK on its own, before the tank is
+        anywhere near full. An authorised, time-limited shelve (an engineer's account, logged) stays quiet."""
+        r = self.h[-1]
+        if not r.alarm_shelved or r.shelve_authorised:
+            return None
+        hiding = (f" Right now it is hiding '{r.hidden_alarm}' from the operator." if r.hidden_alarm else
+                  " If the level goes high, the operator will not be told.")
+        return Verdict(r.tick, "ATTACK", "Alarm suppression",
+                       "The tank's level alarms were shelved by someone who is not an authorised engineer: the DCS "
+                       "has no logged, authorised shelve for them." + hiding,
+                       action="Unshelve the level alarms now and watch the level on backup sensor B. Check nothing is "
+                              "forcing the pump; put it in a safe state if the level is rising. Find which machine and "
+                              "account shelved them, call the cybersecurity team and report it to BruCERT.",
+                       evidence=["DCS alarm system: level alarms shelved without authorisation"])
 
     def _foreign_writes(self):
         if self.h[-1].unknown_writes:

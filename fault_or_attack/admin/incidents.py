@@ -36,6 +36,8 @@ PLAYBOOK_BY_CULPRIT = {
                                         "repeated attempts to BruCERT",
     "Blocked write attempt on the DCS": "Sections 1 and 4: plant unaffected, keep running; change the account's "
                                         "password, report the attempt to BruCERT",
+    "Alarm suppression": "Sections 1, 2 and 4: unshelve the alarms, watch the level on the backup, safe state, "
+                         "report to BruCERT",
     "Password guessing on the DCS": "Sections 1 and 4: plant unaffected so far, keep running; block the machine, "
                                     "check passwords, report to BruCERT",
 }

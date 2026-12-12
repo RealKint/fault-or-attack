@@ -106,6 +106,13 @@ dl.read dd { margin: 0; text-align: right; }
 .pill.bad { background: var(--attack-soft); color: var(--attack); }
 .alarm-row { padding: 6px 0; border-top: 1px solid var(--line); }
 .alarm-row .num { display: inline-block; min-width: 76px; color: var(--muted); }
+.prio { display: inline-block; min-width: 54px; text-align: center; font-size: 11.5px; font-weight: 700; border-radius: 4px; padding: 0 5px; border: 1px solid var(--line); color: var(--muted); }
+.prio.High { background: var(--attack-soft); color: var(--attack); border-color: transparent; }
+.prio.Medium { background: var(--fault-soft); color: var(--fault); border-color: transparent; }
+.prio.Low { background: var(--panel-2); color: var(--ink-2); }
+#alarm-shelve .shelve { margin: 6px 0; padding: 6px 8px; border-radius: 6px; }
+#alarm-shelve .shelve.bad { background: var(--attack-soft); color: var(--attack); font-weight: 600; }
+#alarm-shelve .shelve.ok { background: var(--panel-2); color: var(--ink-2); }
 #alarm-rate { margin: 4px 0 6px; }
 #spark { width: 100%; height: 40px; display: block; margin: 8px 0 2px; }
 
@@ -247,6 +254,7 @@ footer a { color: var(--ink-2); }
       <div id="incidents"><div class="empty">No incidents yet.</div></div>
       <h2 style="margin-top:14px">Alarm list (triage) <span class="grow muted small">the operator's own alarms, each labelled</span></h2>
       <div class="small" id="alarm-rate"></div>
+      <div class="small" id="alarm-shelve"></div>
       <div id="alarm-list"><div class="empty">No alarms yet.</div></div>
     </section>
 
@@ -394,18 +402,23 @@ function render() {
 
 // Alarm triage (alarm management): each of the operator's own screen alarms with the detector's label beside it.
 const TRIAGE_CLASS = {"Explained": "on", "Nuisance: chattering": "warn", "Nuisance: fleeting": "warn",
-                      "Unexplained": "bad", "Cleared": ""};
+                      "Unexplained": "bad", "Cleared": "", "SUPPRESSED": "bad", "Shelved": "warn"};
+const RATE_CLASS = {flood: "bad", high: "warn", busy: "warn", ok: "on"};
 function renderAlarmList(s) {
   const a = s.alarm_list;
   if (!a) return;
   const r = a.rate;
-  setOnce($("alarm-rate"), `<span class="pill ${r.status === "flood" ? "bad" : r.status === "high" ? "warn" : "on"}">${esc(r.text)}</span>`);
+  setOnce($("alarm-rate"), `<span class="pill ${RATE_CLASS[r.status] ?? ""}">${esc(r.text)}</span>`);
+  const sh = a.shelve;
+  setOnce($("alarm-shelve"), sh ? `<div class="shelve ${sh.authorised ? "ok" : "bad"}">${esc(sh.text)}</div>` : "");
   if (!a.rows.length) { setOnce($("alarm-list"), '<div class="empty">No alarms yet.</div>'); return; }
   setOnce($("alarm-list"), a.rows.map((row) => `<div class="alarm-row">
       <span class="num small">${row.first}${row.count > 1 ? `–${row.last}` : ""}</span>
+      <span class="prio ${esc(row.priority)}" title="Priority: consequence of not acting x time to respond">${esc(row.priority)}</span>
       <b>${esc(row.text)}</b>${row.count > 1 ? ` <span class="muted small">×${row.count}</span>` : ""}${row.active ? ' <span class="pill">active</span>' : ""}
       <span class="pill ${TRIAGE_CLASS[row.triage] ?? ""}">${esc(row.triage)}</span>
-      <div class="muted small">${esc(row.reason)}</div></div>`).join(""));
+      <div class="muted small">${esc(row.reason)}</div>${row.action ? `
+      <div class="small"><b>Do:</b> ${esc(row.action)} <span class="muted">· respond ${esc(row.respond_in)} · if ignored: ${esc(row.consequence)}</span></div>` : ""}</div>`).join(""));
 }
 
 // Replace an element's HTML only when it changes. The page redraws every second; recreating a button that often

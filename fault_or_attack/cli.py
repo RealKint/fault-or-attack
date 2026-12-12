@@ -16,7 +16,8 @@ from .learning import learn_from_normal
 from .live_demo import animate_live
 from .plant import TankSimulator
 from .plots import plot_all, plot_dashboard, plot_single
-from .scenarios import ATTACKS, ELECTRICAL_SCENARIOS, FAULTS, HUMAN_SCENARIOS, MODES, REPLAYS, SCENARIOS
+from .scenarios import (ALARM_SCENARIOS, ATTACKS, ELECTRICAL_SCENARIOS, FAULTS, HUMAN_SCENARIOS, MODES, REPLAYS,
+                        SCENARIOS)
 from .web_export import export_web
 
 
@@ -31,7 +32,8 @@ def main(argv: list[str] | None = None) -> None:
                                             "plus a FAULT-or-ATTACK detector.")
     p.add_argument("--fault", choices=list(FAULTS) + list(ELECTRICAL_SCENARIOS) + list(HUMAN_SCENARIOS),
                    help="fault to inject ('relay' = pump relay welded shut, simple plant only)")
-    p.add_argument("--attack", choices=list(ATTACKS), help="cyberattack to launch")
+    p.add_argument("--attack", choices=list(ATTACKS) + [k for k, s in ALARM_SCENARIOS.items() if s.kind == "ATTACK"],
+                   help="cyberattack to launch ('suppress' = shelve the level alarms, then overfill)")
     p.add_argument("--mode", choices=MODES, default="permanent", help="how long the fault or attack lasts")
     p.add_argument("--backup", action="store_true", help="add a second, healthy, hard-wired level sensor")
     p.add_argument("--all", action="store_true", help="run every fault and attack, with and without the backup sensor")
@@ -125,7 +127,7 @@ def main(argv: list[str] | None = None) -> None:
     hkg.add_argument("--do", dest="hacker_do",
                      choices=("probe", "read", "pump-on", "pump-off", "overfill", "reset-fill", "flood",
                               "dcs-read", "dcs-pump-on", "dcs-pump-off", "dcs-overfill", "dcs-reset-fill",
-                              "dcs-flood", "spoof", "auto"),
+                              "dcs-flood", "dcs-silence", "dcs-unsilence", "spoof", "auto"),
                      help="with --hacker: run one action and exit instead of opening the menu")
     hkg.add_argument("--level", type=float, default=98.0,
                      help="with --hacker --do overfill/spoof: the fake level in %% (default 98)")
@@ -146,7 +148,8 @@ def main(argv: list[str] | None = None) -> None:
     oug.add_argument("--opcua-tags", metavar="MAP",
                      help="with --admin --opcua: tag map for a real DCS, a .json file or "
                           "field=nodeid pairs, e.g. sensor=ns=3;s=TK101_LVL,pump_cmd=ns=3;s=TK101_P_CMD")
-    oug.add_argument("--opcua-attack", choices=("browse", "pump-on", "pump-off", "overfill", "reset-fill", "flood"),
+    oug.add_argument("--opcua-attack", choices=("browse", "pump-on", "pump-off", "overfill", "reset-fill", "flood",
+                                               "silence", "unsilence"),
                      help="lab-only attack on the simulated DCS (run it in another terminal)")
     oug.add_argument("--secure", action="store_true",
                      help="with --dcs: the defence. Encrypted connections only, no anonymous login, a read-only "

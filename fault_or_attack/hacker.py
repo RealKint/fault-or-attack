@@ -10,7 +10,7 @@ One laptop (practice): start the console, then  python "FAULT OR ATTACK.py" --ha
 What it can do:
     Recon   find which control systems answer, read the tank PLC (Modbus has no login) and the DCS tags
     Modbus  force the pump ON, overfill the tank, flood the PLC   (needs the control laptop on --modbus)
-    DCS     force the pump ON or overfill through the DCS        (needs the control laptop running --dcs;
+    DCS     force the pump ON, overfill, silence the alarms       (needs the control laptop running --dcs;
                                                                   OPC UA actions need: python -m pip install asyncua)
     Rig     send a spoofed sensor reading                         (needs the control laptop on --rig)
 
@@ -35,9 +35,11 @@ MODBUS_PORT = 5020
 DECOY_PORT = 5021
 RIG_PORT = 8810
 ACTIONS = ("probe", "read", "pump-on", "pump-off", "overfill", "reset-fill", "flood",
-           "dcs-read", "dcs-pump-on", "dcs-pump-off", "dcs-overfill", "dcs-reset-fill", "dcs-flood", "spoof", "auto")
+           "dcs-read", "dcs-pump-on", "dcs-pump-off", "dcs-overfill", "dcs-reset-fill", "dcs-flood", "dcs-silence",
+           "dcs-unsilence", "spoof", "auto")
 DCS_ACTIONS = {"dcs-read": "browse", "dcs-pump-on": "pump-on", "dcs-pump-off": "pump-off",
-               "dcs-overfill": "overfill", "dcs-reset-fill": "reset-fill", "dcs-flood": "flood"}
+               "dcs-overfill": "overfill", "dcs-reset-fill": "reset-fill", "dcs-flood": "flood",
+               "dcs-silence": "silence", "dcs-unsilence": "unsilence"}
 
 
 def _source_for(host: str) -> str | None:
@@ -246,6 +248,8 @@ _MENU = """
   11) Overfill the tank (setpoint 98%)
   12) Put the setpoint back
   13) Flood the DCS (20 s)
+  16) Silence the tank alarms (shelve them)
+  17) Put the alarms back in service
 
  Rig attack (control laptop on --rig)
   14) Send a spoofed sensor reading
@@ -257,7 +261,8 @@ Choose: """
 
 _CHOICES = {"1": "probe", "2": "read", "3": "dcs-read", "4": "pump-on", "5": "pump-off", "6": "overfill",
             "7": "reset-fill", "8": "flood", "9": "dcs-pump-on", "10": "dcs-pump-off", "11": "dcs-overfill",
-            "12": "dcs-reset-fill", "13": "dcs-flood", "14": "spoof", "15": "auto"}
+            "12": "dcs-reset-fill", "13": "dcs-flood", "14": "spoof", "15": "auto", "16": "dcs-silence",
+            "17": "dcs-unsilence"}
 
 
 def menu(host: str = "127.0.0.1", say=print, ask=input, modbus_port: int = MODBUS_PORT,

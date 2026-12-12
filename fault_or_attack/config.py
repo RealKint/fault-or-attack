@@ -108,6 +108,8 @@ class Config:
     planned_grace: int = 60       # a pump/valve moved by hand while a work order is open (or closed this recently) = human error
     guess_logins: int = 5         # this many logins refused by the DCS ...
     guess_window: int = 60        # ... within this many seconds = someone guessing passwords (ATTACK, not a typo)
+    shelve_limit: int = 600       # every alarm shelve expires after this many seconds (ISA-18.2 wants a time limit;
+                                  # the 10 minutes is our demo choice, a site sets its own in its alarm philosophy)
     damage_window: int = 5        # physical damage: several independent hard-wired signs within this many seconds
     gas_threshold: float = 1.0    # spill collected in the bund (% of tank) at which the gas detector alarms
     corrosion_start: float = 0.02 # corrosion: the leak starts this small (% of tank per second) ...

@@ -63,6 +63,8 @@ Use the control laptop's address. A menu opens:
 11) Overfill the tank through the DCS     (control room goes ATTACK: the DCS logs who wrote it)
 12) Put the setpoint back
 13) Flood the DCS (20 s)                  (control room goes ATTACK: denial of service)
+16) Silence the tank alarms               (control room goes ATTACK: alarm suppression)
+17) Put the alarms back in service
 14) Send a spoofed sensor reading         (needs --rig on the control laptop)
 15) Run the whole attack demo
  0) Quit
@@ -84,7 +86,11 @@ python "FAULT OR ATTACK.py" --hacker 192.168.1.50 --do dcs-pump-on
 4. **Release the pump (menu 5, or menu 10)** so the tank recovers.
 5. If the rig is running, **spoof a reading (menu 14).** The console refuses it and raises ATTACK, because the
    reading came from a machine that is not the trusted rig.
-6. Close on the safety point: the hardwired float switch on the pump's power is what actually stops the overfill;
+6. On the DCS path, **silence the alarms (menu 16), then force the pump (menu 9).** "This is what real attackers
+   do: hide the alarm first, then act." The console says **ATTACK, Alarm suppression** before the tank is anywhere
+   near full; later the operator's screen alarm reads *none* while the high-high switch has tripped, and the alarm
+   list shows the hidden high-level alarm as **SUPPRESSED**. Release with menu 10 and 17.
+7. Close on the safety point: the hardwired float switch on the pump's power is what actually stops the overfill;
    the detector's job is to tell the control room this is an attack, not a fault.
 
 ### Then show the defence (DCS path, about 1 more minute)

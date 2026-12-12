@@ -70,7 +70,8 @@ class Engine:
                 self.detector.want_probe = False
             opened = self.log.observe(v, self.clock)
             self.alarms += len(opened)
-            self.triage.observe(rec.screen_alarm, v, self.clock)
+            self.triage.observe(rec.screen_alarm, v, self.clock, rec.hidden_alarm, rec.alarm_shelved,
+                                rec.shelve_authorised)
             self.soe.observe(rec, v, self.clock)
             if v is not None:
                 self.last_verdict, self.last_verdict_tick = v, self.clock

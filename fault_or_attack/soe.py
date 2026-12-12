@@ -36,6 +36,7 @@ STATES = (
     ("bypass", "Overfill trip bypass", ("OFF", "ON")),
     ("gas_alarm", "Gas detector", ("NORMAL", "ALARM")),
     ("it_alert", "Office IT incident", ("NONE", "OPEN")),
+    ("alarm_shelved", "Tank level alarms", ("IN SERVICE", "SHELVED")),
 )
 COUNTS = (
     ("new_devices", "Network", "never-seen-before device"),

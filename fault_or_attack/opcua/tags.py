@@ -32,12 +32,18 @@ PROCESS_TAGS: dict[str, tuple[str, str, str]] = {
     "power_ok":      ("T101.PWR.OK", "Boolean", "instrument power healthy"),
     "valve_cmd":     ("T101.FCV101.OP", "Double", "valve command (%), realistic plant"),
     "valve_pos":     ("T101.FCV101.PV", "Double", "valve position (%), realistic plant"),
+    "alarm_shelved": ("T101.ALM.LEVEL.SHELVED", "Boolean", "tank level alarms shelved (writable: shelve / unshelve)"),
+    "shelve_authorised": ("T101.ALM.LEVEL.SHELVE_AUTH", "Boolean",
+                          "set by the DCS itself: the current shelve was done by an authorised engineer account"),
 }
 
 # Tags an operator (or an intruder) can write. The reader never writes anything.
 FORCE_TAG = "T101.P101.FORCE"     # hand override: ON runs the pump whatever the controller says
 FILL_TAG = "T101.LIC101.SP"       # level setpoint (realistic plant) / pump stops above this (simple plant), in %
 CLOCK_TAG = "T101.CLOCK"          # the DCS's second counter: a heartbeat
+SHELVE_TAG = PROCESS_TAGS["alarm_shelved"][0]   # alarm shelving: TRUE hides the tank's high and low level alarms
+# A real DCS keeps alarm shelving in its alarm system (OPC UA Part 9, Alarms & Conditions, has a shelving state for
+# each alarm) with an audit trail of who shelved what. Here it is one Boolean, plus the DCS's own verdict on who did it.
 
 # The DCS's own security counters (its audit log, as numbers). Each is a running total since the DCS started; the
 # reader turns it into "how many this second". A real DCS may publish these under other names, or not at all.

@@ -246,7 +246,8 @@ HUMAN_SCENARIOS: dict[str, ScenarioInfo] = {
 
 # Nuisance alarms (alarm management, the pilot focus the 10 Dec 2026 industry review recommended). Simple plant only.
 # The detector honestly says UNKNOWN ("Unexplained alarm"); the console's alarm triage then labels the alarm as
-# chattering, a nuisance to fix with a deadband or on-delay (ISA-18.2), not a fault or an attack.
+# chattering, a nuisance to fix with a deadband or on-delay, not a fault or an attack. ISA-18.2 wants zero
+# chattering alarms; the 3-activations-in-60-s test is our own threshold (the standard gives none).
 NUISANCE_SCENARIOS: dict[str, ScenarioInfo] = {
     "near_limit": ScenarioInfo(
         "Tank run at its high-alarm limit", "Nuisance alarm",
@@ -257,8 +258,29 @@ NUISANCE_SCENARIOS: dict[str, ScenarioInfo] = {
         kind="UNKNOWN"),
 }
 
+# Alarm suppression (ISA-18.2: unauthorised suppression of an alarm must never happen; MITRE ATT&CK for ICS T0878).
+# Kept out of the headline scores, like the physical and IT cases, so the published numbers stay comparable.
+ALARM_SCENARIOS: dict[str, ScenarioInfo] = {
+    "suppress": ScenarioInfo(
+        "Alarm suppression, then overfill", "Cyberattack (alarm system)",
+        "The attacker first shelves the tank's level alarms, so the operator will not see a high level, then forces "
+        "the pump on to overfill the tank. Silencing the alarms first is a known step in attacks on industrial "
+        "plants.",
+        "The DCS reports the level alarms as shelved, and its log shows no authorised engineer did it. Unauthorised "
+        "suppression should never happen, so it is an attack on its own, before the tank is anywhere near full.",
+        kind="ATTACK"),
+    "shelve_planned": ScenarioInfo(
+        "Alarms shelved for maintenance", "Planned work",
+        "An engineer shelves the tank's level alarms under a work order while instruments are being worked on. The "
+        "shelve is logged and expires by itself.",
+        "Authorised, time-limited and recorded, as ISA-18.2 asks: the detector should stay quiet, and the console "
+        "shows the alarms as shelved, not missing.",
+        kind="NONE"),
+}
+
 KNOWN_SCENARIOS: dict[str, ScenarioInfo] = {**SCENARIOS, **STRESS_ATTACKS, **PHYSICAL_SCENARIOS, **IT_SCENARIOS,
-                                             **ELECTRICAL_SCENARIOS, **HUMAN_SCENARIOS, **NUISANCE_SCENARIOS}
+                                             **ELECTRICAL_SCENARIOS, **HUMAN_SCENARIOS, **NUISANCE_SCENARIOS,
+                                             **ALARM_SCENARIOS}
 
 
 SMART_ATTACKS = ("smart_replay", "stealth")    # added after the detector was first tuned
@@ -281,6 +303,7 @@ ATTACK_TECHNIQUES: dict[str, str] = {
     "Denial of service": "T0814 Denial of Service, T0829 Loss of View",
     "Disguised attack": "T0856 Spoof Reporting Message (fault-like symptom + new network device)",
     "Consistent forgery": "T0856 Spoof Reporting Message, T0832 Manipulation of View, T0831 Manipulation of Control",
+    "Alarm suppression": "T0878 Alarm Suppression, T0831 Manipulation of Control",
     "Password guessing on the DCS": "T0859 Valid Accounts (attempted, by guessing passwords), T0886 Remote Services",
 }
 

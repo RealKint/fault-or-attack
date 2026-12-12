@@ -86,23 +86,38 @@ class Record:
     # A control system's own security log (DCS over OPC UA): attempts it turned away. Nothing reached the plant.
     blocked_logins: int = 0     # logins refused this second (wrong password, no account, no encryption)
     blocked_writes: int = 0     # writes refused this second (an account that may only read)
+    # Alarm shelving (ISA-18.2 11.7.2): the DCS can shelve the tank's level alarms so they are not annunciated.
+    alarm_shelved: bool = False       # the high/low level alarms are shelved right now
+    shelve_authorised: bool = False   # the DCS logged the shelve as done by an authorised engineer account
+    hidden_alarm: str | None = None   # the level alarm the shelve is hiding from the operator this second
 
 
 def screen_alarm(trusted: float, power_ok: bool, mismatch: bool, a_lost: bool, backup: bool,
-                 cfg: Config) -> str | None:
+                 cfg: Config, shelved: bool = False) -> str | None:
     """The alarm the operator actually sees. It can only use readings, never the real level,
-    so a forged sensor can keep this screen quiet while the tank overflows."""
+    so a forged sensor can keep this screen quiet while the tank overflows. While the level alarms are shelved the
+    high and low level alarms are not shown; system alarms (power, sensor lost) cannot be shelved."""
     if not power_ok:
         return "No power"
     if mismatch:
         return "Sensor mismatch, backup in use"
     if a_lost:
         return "Sensor A signal lost" + (", backup in use" if backup else "")
+    if shelved:
+        return None
     if trusted > cfg.high_alarm:
         return "High-level alarm"
     if trusted < cfg.low_alarm:
         return "Low-level alarm"
     return None
+
+
+def alarms_shown(trusted: float, power_ok: bool, mismatch: bool, a_lost: bool, backup: bool, cfg: Config,
+                 shelved: bool) -> tuple[str | None, str | None]:
+    """(the alarm the operator sees, the level alarm a shelve is hiding from them or None)."""
+    shown = screen_alarm(trusted, power_ok, mismatch, a_lost, backup, cfg, shelved)
+    full = screen_alarm(trusted, power_ok, mismatch, a_lost, backup, cfg) if shelved else shown
+    return shown, (full if full != shown else None)
 
 
 def classify(level: float, power_ok: bool, mismatch: bool, cfg: Config,
@@ -197,6 +212,18 @@ class TankSimulator:
         self.forced = False                     # someone wrote "pump ON" over Modbus: the pump runs whatever the controller says
         self.relay_welded = False               # electrical fault "relay": the pump relay's contacts are welded shut
         self.extra_loss = 0.0                   # share of sensor messages the PLC drops because it is flooded with requests
+        # Alarm shelving, set from outside by the DCS (shelve()/unshelve()) or by the "suppress"/"shelve_planned" cases.
+        self.shelved = False                    # the tank's level alarms are shelved
+        self.shelve_authorised = False          # ... by an authorised engineer account
+        self.shelved_at = 0
+
+    def shelve(self, authorised: bool) -> None:
+        """Shelve the tank's level alarms. Every shelve expires after cfg.shelve_limit seconds (ISA-18.2: shelving
+        must be time-limited), whoever did it."""
+        self.shelved, self.shelve_authorised, self.shelved_at = True, authorised, self.tick
+
+    def unshelve(self) -> None:
+        self.shelved = self.shelve_authorised = False
 
     def _noise(self, which: str = "a") -> float:
         fresh = (self.rng.random() - 0.5) * 2 * self.cfg.sensor_noise
@@ -357,7 +384,7 @@ class TankSimulator:
                     self.last_probe_end = self.tick
             valve_cmd = 0.0 if (probing or not power_ok) else self.u
             self.cmd_out = power_ok
-            forced = self.forced or f in ("command", "forge", "tamper_b", "hand_valve", "human_error", *REPLAYS)   # someone forces the valve wide open
+            forced = self.forced or f in ("command", "forge", "tamper_b", "hand_valve", "human_error", "suppress", *REPLAYS)   # someone forces the valve wide open
             self.valve_real += cfg.valve_lag * ((100.0 if forced else valve_cmd) - self.valve_real)
             self.valve_model += cfg.valve_lag * (valve_cmd - self.valve_model)
             # Replay malware reports where the valve SHOULD be, hiding that it is wide open.
@@ -396,7 +423,8 @@ class TankSimulator:
                 self.relay_welded = True            # contacts weld while carrying the motor current
             if self.relay_welded and f == "relay":
                 pump_really_runs = True             # the relay cannot open: the pump runs whatever the controller says
-            if self.forced or f in ("command", "forge", "tamper_b", "hand_valve", "human_error", *REPLAYS):
+            if self.forced or f in ("command", "forge", "tamper_b", "hand_valve", "human_error", "suppress",
+                                    *REPLAYS):
                 pump_really_runs = True             # the attacker (or someone at the pump) forces it ON
             if not power_ok:
                 pump_really_runs = False
@@ -461,6 +489,14 @@ class TankSimulator:
         run_duty = sum(self.run_window) / len(self.run_window)
         tone, status = classify(self.level, power_ok, mismatch, cfg, a_lost, self.backup_sensor)
         site = self._site_events()
+        if self.shelved and self.tick - self.shelved_at >= cfg.shelve_limit:
+            self.unshelve()                         # every shelve runs out (ISA-18.2: time-limited)
+        shelved, authorised = self.shelved, self.shelve_authorised
+        if f == "suppress":
+            shelved, authorised = True, False       # the attacker silences the level alarms, then forces the pump
+        elif f == "shelve_planned":
+            shelved, authorised = True, True        # an engineer shelves them under a work order (should stay quiet)
+        shown, hidden = alarms_shown(trusted, power_ok, mismatch, a_lost, self.backup_sensor, cfg, shelved)
         rec = Record(
             tick=self.tick, level=self.level, sensor=received, sensor_b=reading_b,
             pump_cmd=self.cmd_out, pump_flow=pump_really_runs, pump_feedback=feedback,
@@ -471,7 +507,7 @@ class TankSimulator:
             # Float switches are independent of sensor A, so a forged or drifting reading cannot hide them.
             switch_high=power_ok and self.level >= 99.5, switch_low=power_ok and self.level <= 0.5,
             duty=duty, run_duty=run_duty, fault_active=active, tone=tone, status=status,
-            screen_alarm=screen_alarm(trusted, power_ok, mismatch, a_lost, self.backup_sensor, cfg),
+            screen_alarm=shown, alarm_shelved=shelved, shelve_authorised=authorised, hidden_alarm=hidden,
             tamper=site["tamper"], door=site["door"], work_order=site["work_order"], bypass=site["bypass"],
             gas_alarm=power_ok and (self.bund_product >= cfg.gas_threshold or "drone" in phys or self.bump_left > 0),
             bund=round(self.bund, 3),
@@ -514,7 +550,7 @@ class TankSimulator:
 
     def _events_for(self, f: str | None, at: int) -> dict[str, bool]:
         t = self.tick
-        planned = f in ("maint_leak", "bypass_planned", "human_error")
+        planned = f in ("maint_leak", "bypass_planned", "human_error", "shelve_planned")
         return {
             # Unplanned visitors arrive shortly before they act; the maintenance crew opens a work order first.
             "door": (f in ("theft", "hand_valve") and t == at - 30) or (planned and t == at - 60),
