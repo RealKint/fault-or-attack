@@ -9,9 +9,13 @@ A future Modbus or OPC UA source only has to provide the same three things: next
 from __future__ import annotations
 
 import csv
+import io
 import math
+import re
 from collections import deque
 from dataclasses import fields, replace
+from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
 
 from ..config import Config
 from ..plant import Record, TankSimulator, choose_reading, classify, screen_alarm
@@ -30,6 +34,10 @@ VISIBLE_FIELDS = (
 BOOL_FIELDS = {"pump_cmd", "pump_feedback", "probe", "power_ok", "switch_high", "switch_low", "tamper", "door",
                "work_order", "bypass", "gas_alarm", "it_alert", "seal_cmd", "seal_open"}
 INT_FIELDS = {"tick", "packets", "unknown_writes", "new_devices"}
+
+TEXT_FIELDS = ("equipment_tag", "alarm_code", "source_alarm", "alarm_state", "timestamp")
+TIMES = ("feedback_measured_ms", "feedback_received_ms")
+METADATA = (*TEXT_FIELDS, *TIMES, "feedback_clock_shared")
 
 # Scenarios offered in the lab panel, grouped the way an instructor thinks about them.
 LAB_GROUPS = {
@@ -101,11 +109,43 @@ class SimulatedSource:
                 "backup_sensor": self.backup, "lab": True}
 
 
+_CLOCK = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}:[0-9]{2})"
+                    r"(?:\.([0-9]{1,6}))?(Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?")
+
+
+def _recorded_time(value: str | None, previous: datetime | None) -> datetime:
+    clock = _CLOCK.fullmatch(value or "")
+    if clock is None:
+        raise ValueError("expected YYYY-MM-DD HH:MM:SS, optionally with a fraction and Z or ±HH:MM")
+    base, fraction, zone = clock.groups()
+    # Python 3.10 recognises microseconds and +00:00. Keep the source text in the case.
+    stamp = datetime.fromisoformat(base + "." + (fraction or "").ljust(6, "0") +
+                                   ("+00:00" if zone == "Z" else zone or ""))
+    if previous:
+        if (stamp.tzinfo is None) != (previous.tzinfo is None):
+            raise ValueError("cannot mix local times and times with a UTC offset")
+        delta = stamp - previous
+        if delta != timedelta(seconds=1):
+            raise ValueError(f"expected a one-second step, got {delta.total_seconds():g} s. "
+                             "Select a continuous section of the recording")
+    return stamp
+
+
 def _parse(name: str, text: str):
     text = (text or "").strip()
     if text == "" or text.lower() in ("none", "null", "nan"):
         return None
-    if name in BOOL_FIELDS:
+    if name in TEXT_FIELDS:
+        if len(text) > 256:
+            raise ValueError("maximum 256 characters")
+        if name == "alarm_state" and text.lower() not in ("active", "clear"):
+            raise ValueError("expected active or clear")
+        return text.lower() if name == "alarm_state" else text
+    if name in TIMES:
+        if not text.isdecimal() or int(text) > 2**53 - 1:
+            raise ValueError("expected non-negative integer milliseconds")
+        return int(text)
+    if name in BOOL_FIELDS or name == "feedback_clock_shared":
         low = text.lower()
         if low in ("1", "true", "yes", "on", "y", "t"):
             return True
@@ -114,18 +154,49 @@ def _parse(name: str, text: str):
         if low not in ("0.0", "1.0"):
             raise ValueError("expected a boolean (0/1, true/false, on/off)")
         return float(text) != 0
+    if name in INT_FIELDS:
+        try:
+            number = Decimal(text)
+            if number.is_finite() and 0 <= number <= 2**53 - 1 and number == number.to_integral_value():
+                return int(number)
+        except InvalidOperation:
+            pass
+        raise ValueError("expected a non-negative integer up to 9007199254740991")
     number = float(text)
     if not math.isfinite(number):
         raise ValueError("expected a finite number")
-    if name in INT_FIELDS:
-        if number < 0 or not number.is_integer():
-            raise ValueError("expected a non-negative integer")
-        return int(number)
     if name in ("sensor", "sensor_b", "valve_cmd", "valve_pos", "interface", "wall") and not 0 <= number <= 100:
         raise ValueError("expected a percentage between 0 and 100")
     if name in ("outflow", "bund") and number < 0:
         raise ValueError("expected a non-negative reading")
     return number
+
+
+def _checked_lines(stream):
+    # Even csv.reader(strict=True) accepts a bare quote inside an unquoted field.
+    # Quoted fields can span lines, and doubled quotes leave the quote state unchanged.
+    quoted = False
+    for line in stream:
+        at = line.find('"')
+        while at >= 0:
+            if not quoted and at and line[at - 1] not in ',"':
+                raise csv.Error("quote inside an unquoted field")
+            quoted = not quoted
+            at = line.find('"', at + 1)
+        yield line
+
+
+def _csv_rows(stream, strict):
+    reader = csv.reader(_checked_lines(stream) if strict else stream, strict=strict)
+    while True:
+        line = reader.line_num + 1
+        try:
+            cells = next(reader)
+        except StopIteration:
+            return
+        except csv.Error as exc:
+            raise ValueError(f"line {line}: malformed CSV ({exc})") from None
+        yield line, cells
 
 
 class CsvSource:
@@ -135,31 +206,62 @@ class CsvSource:
     kind = "recorded"
     lab = False
 
-    def __init__(self, path: str, cfg: Config, column_map: dict[str, str] | None = None):
+    def __init__(self, path: str, cfg: Config, column_map: dict[str, str] | None = None,
+                 *, recording: bytes | None = None, explicit: bool = False,
+                 evidence_only: bool = False, max_rows: int | None = None):
         self.path, self.cfg = path, cfg
-        with open(path, newline="", encoding="utf-8-sig") as f:
-            reader = csv.DictReader(f)
-            header = reader.fieldnames or []
+        self.byte_count = len(recording) if recording is not None else 0
+        # A site passes the exact bytes it hashed, with the equipment tag as the display name.
+        stream = (open(path, newline="", encoding="utf-8-sig") if recording is None else
+                  io.TextIOWrapper(io.BytesIO(recording), newline="", encoding="utf-8-sig"))
+        with stream as f:
+            strict = recording is not None
+            reader = _csv_rows(f, strict)
+            _, header = next(reader, (0, []))
+            self.header = tuple(header)
             if len(set(header)) != len(header):
                 raise ValueError(f"{path}: duplicate column names")
             rename = {v: k for k, v in (column_map or {}).items()}   # file column -> our field
-            cols = {rename.get(c, c).strip(): c for c in header}
-            if len(cols) != len(header):
+            cols = {rename.get(c, c).strip(): c for c in header if not explicit or c in rename}
+            if not explicit and len(cols) != len(header):
                 raise ValueError(f"{path}: column mapping gives more than one column the same name")
-            if "sensor" not in cols:
+            if not evidence_only and "sensor" not in cols:
                 raise ValueError(f"{path}: needs a 'sensor' column (sensor A's level in %). Found: {header}. "
                                  "Use --columns to map your own names, e.g. --columns sensor=LIT101,pump_cmd=P101")
             self.rows = []
             previous_tick = None
-            for line, row in enumerate(reader, 2):
+            previous_stamp = None
+            self.equipment = None
+            for line, cells in reader:
+                if max_rows is not None and len(self.rows) >= max_rows:
+                    raise ValueError(f"Select at most {max_rows:,} rows around the event")
+                if strict and len(cells) != len(header):
+                    raise ValueError(f"line {line}: expected {len(header)} CSV cells, got {len(cells)}")
+                if not cells:
+                    continue
+                row = dict(zip(header, cells))
                 parsed = {}
                 for k, c in cols.items():
-                    if k not in VISIBLE_FIELDS:
+                    if k not in VISIBLE_FIELDS and k not in METADATA:
                         continue
                     try:
-                        parsed[k] = _parse(k, row[c])
+                        parsed[k] = _parse(k, row.get(c))
                     except (ValueError, TypeError) as e:
                         raise ValueError(f"{path}, line {line}, column {c}: {e}") from None
+                tag = parsed.get("equipment_tag")
+                if "timestamp" in cols:
+                    try:
+                        previous_stamp = _recorded_time(parsed.get("timestamp"), previous_stamp)
+                    except ValueError as exc:
+                        raise ValueError(f"{path}, line {line}, timestamp: {exc}") from None
+                if self.equipment and tag and tag != self.equipment:
+                    raise ValueError(f"{path}, line {line}, equipment_tag: one asset per recording")
+                self.equipment = tag or self.equipment
+                measured, received = (parsed.get(k) for k in TIMES)
+                if parsed.get("feedback_clock_shared") and None not in (measured, received) and received < measured:
+                    raise ValueError(f"{path}, line {line}, feedback_received_ms: receipt precedes measurement")
+                if parsed.get("alarm_state") and not (parsed.get("alarm_code") or parsed.get("source_alarm")):
+                    raise ValueError(f"{path}, line {line}, alarm_state: supply an alarm code or source alarm")
                 tick = parsed.get("tick")
                 if "tick" in cols:
                     if tick is None:
@@ -171,7 +273,8 @@ class CsvSource:
                 self.rows.append(parsed)
         if not self.rows:
             raise ValueError(f"{path}: no data rows")
-        self.columns = sorted(k for k in cols if k in VISIBLE_FIELDS)
+        self.columns = sorted(k for k in cols if k in VISIBLE_FIELDS or k in METADATA)
+        self.mapping = {k:cols[k] for k in self.columns}
         self.i = 0
         self.tick = 0
         self.last_rx = cfg.start_level
@@ -212,6 +315,7 @@ class CsvSource:
             interface=row.get("interface"), wall=row.get("wall"), it_alert=get("it_alert", False),
             observed_fields=frozenset(k for k, value in row.items()
                                       if value is not None or k in ("sensor", "sensor_b")),
+            equipment_tag=self.equipment, **{k: row.get(k) for k in METADATA if k != "equipment_tag"},
             seal_cmd=row.get("seal_cmd"), seal_open=row.get("seal_open"),
         )
 

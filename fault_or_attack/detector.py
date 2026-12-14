@@ -14,8 +14,7 @@ from .signals import RULE_INPUTS, has_signals
 
 UNCONFIRMED = "unconfirmed"   # _sensor_live(): waited long enough, still no probe confirmed sensor A
 
-# Confidence: each check belongs to one family of evidence. Families are independent: fooling one does not fool
-# another (a forged sensor A fools every physics check at once, but not a hard-wired switch or the network log).
+# Evidence families can share a measurement. Timing gates below exclude unreliable feedback.
 PHYSICS, WITNESS, NETWORK, CONTROL = "Physics", "Hard-wired", "Network", "Control"
 FAMILY = {
     "_physics_violation": PHYSICS, "_mass_balance": PHYSICS, "_flatline": PHYSICS, "_freezing": PHYSICS,
@@ -29,7 +28,7 @@ FAMILY = {
 }
 # Checks that keep memory between seconds. Grading runs checks that normally would not run that second, so it saves
 # these first and puts them back afterwards: working out the confidence must never change a later verdict.
-_CHECK_MEMORY = ("replay_streak", "replay_from", "link_low", "want_probe", "anomaly_since", "anomaly_last",
+_CHECK_MEMORY = ("replay_streak", "replay_from", "replay_last", "link_low", "want_probe", "anomaly_since", "anomaly_last",
                  "last_request")
 
 
@@ -70,18 +69,27 @@ class FaultOrAttackDetector:
     def __init__(self, cfg: Config):
         self.cfg = cfg
         self.h: list[Record] = []
+        self.feedback_unsafe_at: int | None = None
+        self.rule_trace: list[dict] = []
+        self.physics_window = cfg.window + 1
         self.res: list[float | None] = []         # mass-balance error per second, worked out once
         self.seen: dict[tuple[float, ...], int] = {}  # past reading windows -> first second they appeared
         self.replay_from: int | None = None       # where the latest replay match pointed in the past
+        self.replay_last: int | None = None       # source tick of the last match
         self.replay_streak = 0                    # seconds in a row the match kept following the same recording
         self.cusum_up = self.cusum_down = 0.0     # two-sided CUSUM of the mass-balance error
         self.last_new_device: int | None = None   # when a never-seen-before device last appeared
-        self.episode_start: int | None = None     # second the current problem began (first verdict after quiet)
+        self.episode_start: int | None = None     # first observed symptom, not the physical onset
+        self.episode_device: int | None = None
+        self.episode_access: int | None = None
+        self.episode_it: int | None = None
         self.last_alarm: int | None = None        # last second the detector said anything at all
         self.steady_label: str | None = None      # confidence: the firm answer being given ...
         self.steady_since = 0                     # ... since this second ...
         self.steady_last = -10_000                # ... last given at this second
         self.probe_results: deque[bool] = deque(maxlen=3)   # True = the probe was NOT echoed
+        self.probe_ranges: deque[tuple[int, int]] = deque(maxlen=3)
+        self.cusum_start = [None, None]
         self.pending_probe: tuple[int, int] | None = None   # PID mode: probe waiting for its dip to show
         self.strong_miss = False                  # PID mode: the latest probe missed by a wide margin
         self.probe_log: list[tuple[int, bool]] = []   # PID mode: (probe start second, echoed?)
@@ -110,12 +118,34 @@ class FaultOrAttackDetector:
 
     def observe(self, rec: Record) -> Verdict | None:
         cfg = self.cfg
+        self.rule_trace = []
         self.h.append(rec)
-        r = self._residual(self.h[-2], rec) if len(self.h) > 1 else None
+        timing = self._feedback_issue(rec)
+        previous_bad = self.feedback_unsafe_at == rec.tick - 1
+        if timing:
+            self.feedback_unsafe_at = rec.tick
+            known = rec.feedback_age_ms is not None and rec.feedback_age_ms >= 1000
+            inputs = ["pump_feedback", "feedback_measured_ms", "feedback_received_ms", "feedback_clock_shared"]
+            if not known:
+                inputs.extend(("pump_cmd", "power_ok"))
+            self._record_rule("feedback_timing", inputs, 1 if known else 4, timing)
+            # Do not let an old probe or an interrupted integration window vote later.
+            self.cusum_up = self.cusum_down = 0.0
+            self.cusum_start = [None, None]
+            self.probe_results.clear()
+            self.probe_ranges.clear()
+            self.pending_probe = None
+            self.strong_miss = False
+        r = self._residual(self.h[-2], rec) if len(self.h) > 1 and not previous_bad and not timing else None
         self.res.append(r)
         if r is not None:
             self.cusum_up = max(0.0, self.cusum_up + r - cfg.cusum_k)
             self.cusum_down = max(0.0, self.cusum_down - r - cfg.cusum_k)
+            for side, total in enumerate((self.cusum_up, self.cusum_down)):
+                if total == 0:
+                    self.cusum_start[side] = None
+                elif self.cusum_start[side] is None:
+                    self.cusum_start[side] = self.h[-2].tick
         if rec.new_devices:
             self.last_new_device = rec.tick
         if rec.door and has_signals(rec, "door", "work_order") and not rec.work_order:
@@ -128,11 +158,16 @@ class FaultOrAttackDetector:
         if rec.sensor_b is not None:
             self.b_seen = True
         if rec.it_alert:
-            if self.it_since is None or rec.tick - (self.last_it or rec.tick) > 1:
+            if self.last_it is None or rec.tick - self.last_it > 1:
                 self.it_since, self.writes_since_it, self.trouble_since_it = rec.tick, False, False
             self.last_it = rec.tick
         if rec.unknown_writes and self.it_since is not None:
             self.writes_since_it = True
+        # Debouncing a mismatch delays classification, not the first observation.
+        if ((has_signals(rec, "pump_cmd", "pump_feedback", "power_ok") and rec.power_ok
+             and rec.pump_cmd != rec.pump_feedback)
+                or (has_signals(rec, "seal_cmd", "seal_open") and rec.seal_cmd != rec.seal_open)):
+            self._note_alarm(rec.tick)
         if len(self.h) > 1 and rec.sensor is not None and rec.sensor == self.h[-2].sensor:
             self.flat_run += 1
         else:
@@ -145,39 +180,49 @@ class FaultOrAttackDetector:
             self._check_probe()
         else:
             self.probe_results.clear()
+            self.probe_ranges.clear()
             self.probe_log.clear()
             self.pending_probe, self.strong_miss = None, False
         self._remember_window()
         if cfg.control == "pid":
             self._update_control_checks(rec)
-        rules = (self._site_switches, self._physical_damage, self._power, self._network, self._it_spread,
+        rules = (self._site_switches, self._physical_damage, self._power, self._network,
                  self._foreign_writes, self._seal_position, self._pump_without_command,
                  self._valve_tracking, self._control_law,
                  self._replay, self._probe_echo, self._ignores_valve, self._physics_violation,
                  self._hardwired_witness, self._pump_no_run,
                  self._outflow_high, self._flatline, self._freezing, self._drift_vs_backup, self._mass_balance,
-                 self._slow_balance, self._wall_thinning, self._water_layer, self._bund_leak, self._it_only)
+                 self._slow_balance, self._wall_thinning, self._water_layer, self._bund_leak,
+                 self._it_spread, self._it_only)
         for i, rule in enumerate(rules):
             if not self._ready(rule.__name__):
                 continue
             raw = rule()
             if raw:
-                self._note_alarm(rec.tick)
+                if rule not in (self._site_switches, self._it_only, self._it_spread):
+                    self._note_alarm(rec.tick)
                 verdict = self._fuse(raw)
                 verdict.also = self._second_finding(verdict)
                 if verdict.label != "IT" and self.it_since is not None:
                     self.trouble_since_it = True
                 self._grade(verdict, raw, rule, rules[i + 1:])
                 return verdict
+        if timing:
+            return Verdict(rec.tick, "UNKNOWN", "Check motor feedback timing", timing,
+                           confidence="Low", evidence=["Control: feedback timing unverified"])
         cusum = max(self.cusum_up, self.cusum_down)
         if cusum > cfg.cusum_h or rec.screen_alarm:
             self._note_alarm(rec.tick)
         if cusum > cfg.cusum_h:
+            start = self.cusum_start[int(self.cusum_down > self.cusum_up)]
+            inputs, _ = self._requirements("_mass_balance")
+            self._record_rule("cumulative_balance", inputs, rec.tick - start + 1, "Mass balance drifting")
             return Verdict(rec.tick, "UNKNOWN", "Mass balance drifting",
                            f"The CUSUM of the mass-balance error has reached {cusum:.1f} (alarm at {cfg.cusum_h:.0f}): "
                            "water is being gained or lost that nothing explains yet.",
                            confidence="Low", evidence=[f"{PHYSICS}: mass balance drifting"])
         if rec.screen_alarm:
+            self._record_rule("screen_alarm", ("sensor", "sensor_b", "power_ok"), 1, rec.screen_alarm)
             return Verdict(rec.tick, "UNKNOWN", "Unexplained alarm", f"'{rec.screen_alarm}' with no known signature.",
                            confidence="Low")
         if rec.observed_fields is not None:
@@ -185,6 +230,7 @@ class FaultOrAttackDetector:
                          "packets", "new_devices", "unknown_writes")
             missing = [name for name in essential if not has_signals(rec, name)]
             if missing:
+                self._record_rule("input_coverage", essential, 1, "Missing " + ", ".join(missing))
                 return Verdict(rec.tick, "UNKNOWN", "Monitoring incomplete",
                                "These inputs were not recorded: " + ", ".join(missing) +
                                ". Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
@@ -193,9 +239,9 @@ class FaultOrAttackDetector:
 
     # --- confidence --------------------------------------------------------
     def _grade(self, verdict: Verdict, raw: Verdict, rule, later_rules) -> None:
-        """How sure the detector is, from how many INDEPENDENT families of evidence agree with its answer.
+        """Grade agreement among rule families after gating suspect inputs.
 
-            High   two or more families agree, and none points to a different answer
+            High   two or more families directly agree, and none points to a different answer
             Medium one family, steady for at least confidence_steady seconds (or High with a family disagreeing)
             Low    an early warning (UNKNOWN), or a single family that has only just started saying it
 
@@ -203,28 +249,43 @@ class FaultOrAttackDetector:
         the other checks would say this second, and puts back any memory they keep."""
         cfg, tick = self.cfg, verdict.tick
         support: dict[str, str] = {}
+        direct: set[str] = set()
         conflicts: list[str] = []
 
-        def count(r_raw: Verdict, family: str) -> None:
+        def count(r_raw: Verdict, name: str) -> None:
+            family = FAMILY[name]
+            self._trace(name, r_raw)
             fused = self._fuse(r_raw)
+            if fused.label != r_raw.label:
+                if fused.label == "PHYSICAL":
+                    self._record_rule("access_context", ["door", "tamper", "work_order", "new_devices",
+                                      "unknown_writes"], tick - self.episode_access + 1, fused.culprit)
+                elif self.episode_it is not None and self.episode_it < self.episode_start:
+                    self._record_rule("office_context", ["it_alert"], tick - self.episode_it + 1, fused.culprit)
+                else:
+                    self._record_rule("network_context", ["new_devices"], tick - self.episode_device + 1,
+                                      fused.culprit)
             if fused.label == "UNKNOWN":
                 return
             if fused.label != verdict.label:
                 conflicts.append(f"{family}: {r_raw.culprit} ({fused.label})")
                 return
             support.setdefault(family, r_raw.culprit)
-            if fused.label != r_raw.label:          # fusion turned it into an attack or an on-site cause
-                if fused.label == "ATTACK" and self.last_it is not None and tick - self.last_it <= cfg.it_window:
-                    support.setdefault(NETWORK, f"an office IT incident has been open since second {self.it_since}")
-                elif fused.label == "ATTACK":
-                    support.setdefault(NETWORK, f"a never-seen-before device joined the control network at second "
-                                                f"{self.last_new_device}")
-                else:
-                    support.setdefault(WITNESS, "someone came on site with no work order just before it began")
+            # Keep contextual clues visible without counting them as independent
+            # confirmation of a cause that the raw check did not identify.
+            if fused.label == r_raw.label:
+                if name != "_it_spread":
+                    direct.add(family)
+            elif fused.label == "PHYSICAL":
+                support.setdefault(WITNESS, f"unplanned access at source tick {self.episode_access}")
+            elif self.episode_it is not None and self.episode_it < self.episode_start:
+                support.setdefault(NETWORK, f"office IT alert at source tick {self.episode_it}")
+            else:
+                support.setdefault(NETWORK, f"new device at source tick {self.episode_device}")
 
         # A family counts only when one of its OWN checks fires. (Counting "backup sensor B agrees" as hard-wired
         # support for a leak was tried and dropped: during a replay attack the recording also agrees with B.)
-        count(raw, FAMILY[rule.__name__])
+        count(raw, rule.__name__)
         saved = {name: getattr(self, name) for name in _CHECK_MEMORY}
         try:
             for other in later_rules:
@@ -232,7 +293,7 @@ class FaultOrAttackDetector:
                     continue
                 v = other()
                 if v:
-                    count(v, FAMILY[other.__name__])
+                    count(v, other.__name__)
         finally:
             for name, value in saved.items():
                 setattr(self, name, value)
@@ -246,7 +307,7 @@ class FaultOrAttackDetector:
 
         if verdict.label == "UNKNOWN":
             level = "Low"
-        elif len(support) >= 2:
+        elif len(direct) >= 2:
             level = "Medium" if conflicts else "High"
         elif steady >= cfg.confidence_steady:
             level = "Medium"
@@ -257,11 +318,26 @@ class FaultOrAttackDetector:
         verdict.conflicts = conflicts
 
     # --- helpers -----------------------------------------------------------
-    def _ready(self, rule: str) -> bool:
-        """Only recorded inputs may support a verdict; simulator behaviour is unchanged."""
+    def _feedback_issue(self, rec: Record) -> str | None:
+        # The built-in on/off simulator samples commands and feedback synchronously.
+        if self.cfg.control != "onoff" or not has_signals(rec, "pump_feedback"):
+            return None
+        age = rec.feedback_age_ms
+        if age is not None and age >= 1000:
+            return f"Motor feedback arrived {age} ms after measurement. Compare source times before assigning a cause."
+        if rec.observed_fields is None or age == 0 or not has_signals(rec, "pump_cmd", "power_ok"):
+            return None
+        if rec.pump_cmd == rec.pump_feedback or not rec.power_ok:
+            return None
+        history = self.h[-4:-1]
+        lag = [rec.tick - r.tick for r in history
+               if has_signals(r, "pump_cmd") and r.pump_cmd == rec.pump_feedback]
+        if lag:
+            return "Command and feedback disagree. Feedback matches an earlier command. A delay is possible."
+        return "Motor feedback disagrees with the command. Check timing and independent flow evidence."
+
+    def _requirements(self, rule: str):
         cur, cfg = self.h[-1], self.cfg
-        if cur.observed_fields is None:
-            return True
         names = RULE_INPUTS[rule]
         if cfg.control == "pid" and rule in ("_physics_violation", "_mass_balance", "_slow_balance",
                                              "_hardwired_witness", "_probe_echo", "_it_only"):
@@ -279,77 +355,128 @@ class FaultOrAttackDetector:
             window = cfg.link_window + 1
         elif rule == "_freezing":
             window = 60
+        return names, window
+
+    def _trace(self, rule: str, finding: Verdict) -> None:
+        inputs, window = self._requirements(rule)
+        cfg = self.cfg
+        window = {"_mass_balance": cfg.fault_fit + 1, "_network": cfg.window,
+                  "_physical_damage": cfg.damage_window + 1, "_flatline": cfg.flatline_ticks,
+                  "_drift_vs_backup": cfg.window, "_control_law": len(self.h),
+                  "_hardwired_witness": max(cfg.window, cfg.witness_window) + 1,
+                  "_physics_violation": self.physics_window,
+                  "_valve_tracking": 3, "_ignores_valve": cfg.link_window + cfg.link_persist,
+                  "_freezing": 61 + cfg.flat_short}.get(rule, window)
+        if rule == "_it_spread" and self.it_since is not None:
+            window = finding.tick - self.it_since + 1
+        if rule == "_probe_echo" and self.probe_ranges:
+            window = finding.tick - self.probe_ranges[0][0] + 1
+        if rule == "_replay" and self.replay_from is not None:
+            start = self.replay_from - self.replay_streak + 1
+            window = cfg.replay_match + self.replay_streak - 1
+            self._record_rule("replay_original", inputs, window, finding.culprit, end=start+window-1)
+            inputs += ("pump_feedback", "outflow")
+            for name in ("valve_pos", "switch_high", "switch_low"):
+                if any(has_signals(r, name) for r in self.h[-window:-1]):
+                    inputs += (name,)
+        if rule in ("_mass_balance", "_slow_balance"):
+            inputs += ("sensor_b",)
+        if rule == "_slow_balance" and finding.culprit == "Water getting into the tank":
+            inputs += ("interface",)
+        if rule == "_seal_position" and self.h[-1].seal_open:
+            inputs += ("unknown_writes", "new_devices")
+            window = cfg.window
+        if finding.culprit in ("Product theft", "Seal opened after unplanned access"):
+            inputs += ("door", "tamper", "work_order")
+            access = self.episode_access if rule == "_seal_position" else self.last_unplanned
+            window = max(window, finding.tick - access + 1)
+        if rule in ("_mass_balance", "_drift_vs_backup") and self.anomaly_last == finding.tick:
+            inputs += ("probe", "valve_pos", "pump_feedback", "outflow")
+            window = max(window, finding.tick - self.anomaly_since + cfg.probe_bracket + 2)
+        if rule == "_pump_no_run" and self.feedback_unsafe_at == finding.tick:
+            inputs += ("sensor",)
+            window = 4
+        if rule == "_site_switches":
+            inputs += ("tamper" if self.h[-1].tamper else "bypass",)
+        if rule == "_hardwired_witness":
+            inputs += ("sensor_b", "switch_high")
+        if rule == "_physical_damage":
+            inputs += ("sensor_b",)
+        self._record_rule(rule.lstrip("_"), inputs, window, finding.culprit)
+
+    def _record_rule(self, rule, inputs, window, observation, end=None):
+        if end is None:
+            end = len(self.h) - 1
+        entry = {"rule": rule, "inputs": list(dict.fromkeys(inputs)),
+                 "from_tick": self.h[max(0, end - window + 1)].tick,
+                 "to_tick": self.h[end].tick, "observation": observation}
+        if entry not in self.rule_trace:
+            self.rule_trace.append(entry)
+
+    def _ready(self, rule: str) -> bool:
+        cur = self.h[-1]
+        if cur.observed_fields is None and self.feedback_unsafe_at is None:
+            return True
+        names, window = self._requirements(rule)
+        if ("pump_feedback" in names and self.feedback_unsafe_at is not None
+                and cur.tick - self.feedback_unsafe_at < window):
+            if rule != "_pump_no_run":
+                return False
+            # After a sustained start request, require independent evidence of a
+            # falling tank. The suspect feedback cannot corroborate itself.
+            tail = self.h[-4:]
+            if len(tail) < 4 or not all(has_signals(r, *names, "sensor") and r.sensor is not None
+                                        and r.pump_cmd and r.power_ok and r.pump_feedback is False
+                                        and (r.feedback_age_ms or 0) < 1000 for r in tail):
+                return False
+            if tail[-1].sensor >= tail[0].sensor - 2 * self.cfg.sensor_noise:
+                return False
         return all(has_signals(r, *names) for r in self.h[-window:])
 
     def _v(self, label: str, culprit: str, reason: str) -> Verdict:
         return Verdict(self.h[-1].tick, label, culprit, reason)
 
     def _note_alarm(self, tick: int) -> None:
-        """Keep track of when the current problem began. A verdict after episode_gap quiet seconds starts a new one."""
-        if self.last_alarm is None or tick - self.last_alarm > self.cfg.episode_gap:
+        """Freeze the context at the first symptom so later arrivals cannot rewrite its history."""
+        cfg = self.cfg
+        if self.last_alarm is None or tick - self.last_alarm > cfg.episode_gap:
             self.episode_start = tick
+            self.episode_device = (self.last_new_device if self.last_new_device is not None
+                                   and tick - self.last_new_device <= cfg.fusion_window else None)
+            self.episode_it = (self.it_since if self.last_it is not None
+                               and tick - self.last_it <= cfg.it_window else None)
+            self.episode_access = (self.last_unplanned if self.last_unplanned is not None
+                                   and tick - self.last_unplanned <= cfg.access_window else None)
         self.last_alarm = tick
 
     def _fuse(self, v: Verdict) -> Verdict:
-        v = self._fuse_network(v)
-        return self._fuse_site(v)
-
-    def _fuse_site(self, v: Verdict) -> Verdict:
-        """Physical-side fusion: a symptom that starts soon after someone came on site WITHOUT a work order, with no
-        network evidence, has an on-site cause. Planned maintenance (a work order) does not count."""
-        if v.label not in ("FAULT", "ATTACK") or self.last_unplanned is None:
+        first = self.episode_start
+        if first is None or v.label not in ("FAULT", "ATTACK") or v.culprit in (
+                "Command injection", "Unauthorised seal control", "Attack spreading from office IT"):
             return v
-        if not has_signals(self.h[-1], "new_devices", "unknown_writes"):
-            return v
-        cfg = self.cfg
-        since = v.tick - self.last_unplanned
-        network = (self.last_new_device is not None and v.tick - self.last_new_device <= cfg.access_window) \
-            or any(r.unknown_writes for r in self.h[-cfg.access_window:])
-        if network:
-            return v
-        if since > cfg.access_window:
-            # The visit is old news, but if THIS problem began during or soon after it and has not stopped since,
-            # it is still the visitor's doing (the same idea as for a new network device in _fuse_network).
-            began = None if self.episode_start is None else self.episode_start - self.last_unplanned
-            if began is None or not -cfg.window <= began <= cfg.access_window:
-                return v
-            return Verdict(v.tick, "PHYSICAL", "On-site tampering or theft",
-                           f"It looks like '{v.culprit.lower()}', but this problem began while someone was on site with "
-                           f"no work order, {v.tick - self.episode_start} s ago, and has not stopped since. Nothing "
-                           "unusual was recorded on the monitored network inputs. On-site interference is suspected; "
-                           "an unrelated fault remains possible. Check the spot, access record and CCTV.")
-        return Verdict(v.tick, "PHYSICAL", "On-site tampering or theft",
-                       f"It looks like '{v.culprit.lower()}', but it began {since} s after someone came on site with no "
-                       "work order. No unusual network event was recorded. On-site interference is suspected; "
-                       "an unrelated fault remains possible. Check the spot, access record and CCTV.")
-
-    def _fuse_network(self, v: Verdict) -> Verdict:
-        """Cyber-physical fusion: a fault-like symptom that starts soon after a never-seen-before
-        device joins the control network, or while an office IT incident is open, is treated as an attack in disguise
-        until it is ruled out."""
-        if v.label == "FAULT" and self.last_it is not None and v.tick - self.last_it <= self.cfg.it_window:
-            return Verdict(v.tick, "ATTACK", "Disguised attack",
-                           f"It looks like '{v.culprit.lower()}', but an office IT incident has been open since second "
-                           f"{self.it_since}. Treat it as the attack reaching the plant until a technician rules that "
-                           "out on site.")
-        if v.label != "FAULT" or self.last_new_device is None:
-            return v
-        since = v.tick - self.last_new_device
-        began = None if self.episode_start is None else self.episode_start - self.last_new_device
-        if since > self.cfg.fusion_window and began is not None and 0 <= began <= self.cfg.fusion_window:
-            # The new device is old news by now, but this problem BEGAN right after it appeared and has not
-            # stopped since. A symptom does not stop being part of the attack because the evidence got old.
-            return Verdict(v.tick, "ATTACK", "Disguised attack",
-                           f"It looks like '{v.culprit.lower()}', but this problem began {began} s after a "
-                           f"never-seen-before device joined the control network, {v.tick - self.episode_start} s ago, "
-                           "and has not stopped since. Treat it as a suspected attack while investigating. "
-                           "A legitimate device and an unrelated fault remain possible.")
-        if since > self.cfg.fusion_window:
-            return v
-        return Verdict(v.tick, "ATTACK", "Disguised attack",
-                       f"It looks like '{v.culprit.lower()}', but it began {since} s after a never-seen-before "
-                       "device joined the control network. Treat it as a suspected attack while investigating. "
-                       "Timing alone does not prove interference; verify the device and the equipment.")
+        if v.label == "FAULT":
+            for event, at in (("An office IT alert", self.episode_it), ("A new device", self.episode_device)):
+                if at is not None and at < first:
+                    return Verdict(v.tick, "ATTACK", "Disguised attack",
+                                   f"{event} was recorded at source tick {at}. The first symptom in this episode "
+                                   f"was recorded at tick {first}. The readings fit '{v.culprit.lower()}'. "
+                                   "Timing raises suspicion of interference, but an unrelated fault also fits.")
+        if self.episode_access is not None and self.episode_access < first:
+            cfg = self.cfg
+            network = (self.last_new_device is not None and v.tick - self.last_new_device <= cfg.access_window) \
+                or any(r.unknown_writes for r in self.h[-cfg.access_window:])
+            if not network and has_signals(self.h[-1], "new_devices", "unknown_writes"):
+                return Verdict(v.tick, "PHYSICAL", "On-site tampering or theft",
+                               f"Access without a recorded work order at source tick {self.episode_access} preceded "
+                               f"the first symptom in this episode at tick {first}. The readings fit "
+                               f"'{v.culprit.lower()}'. Timing alone cannot establish on-site interference.")
+        if v.label == "FAULT":
+            for event, at in (("A new device", self.episode_device), ("Site access", self.episode_access),
+                              ("An office IT alert", self.episode_it)):
+                if at == first:
+                    return Verdict(v.tick, v.label, v.culprit, v.reason +
+                                   f" {event} and the first symptom share source tick {first}. Their order is unknown.")
+        return v
 
     def _check_probe(self) -> None:
         """When one of the controller's secret probes has just ended, check the sensor echoed it."""
@@ -365,7 +492,14 @@ class FaultOrAttackDetector:
         # A pause during second t shows up in the reading at t+1.
         errors = self.res[start + 1:]
         if errors and None not in errors:
-            self.probe_results.append(abs(mean(errors)) > self.cfg.probe_limit)
+            signed = mean(errors)
+            if signed < -self.cfg.probe_limit:
+                # A larger fall is not a missing dip. It cannot confirm sensor health either.
+                self.probe_results.clear()
+                self.probe_ranges.clear()
+                return
+            self.probe_results.append(signed > self.cfg.probe_limit)
+            self.probe_ranges.append((h[start].tick, h[-1].tick))
 
     def _check_probe_pid(self) -> None:
         """PID mode: the valve's lag smears the dip out, so add up the mass-balance error over the
@@ -397,8 +531,16 @@ class FaultOrAttackDetector:
         positions = [r.valve_pos for r in h[start:stop] if r.valve_pos is not None]
         if not positions or h[start].valve_pos is None or h[start].valve_pos - min(positions) < 5:
             return
-        surprise = abs(sum(errors) - len(errors) * (mean(before) + mean(after)) / 2)
+        # The residual is observed minus expected. Only a positive excess can
+        # represent a missing fall. A greater loss is inconclusive for this check.
+        surprise = sum(errors) - len(errors) * (mean(before) + mean(after)) / 2
+        if surprise < -cfg.pid_probe_limit:
+            self.probe_results.clear()
+            self.probe_ranges.clear()
+            self.strong_miss = False
+            return
         self.probe_results.append(surprise > cfg.pid_probe_limit)
+        self.probe_ranges.append((h[max(0, start-b-1)].tick, h[-1].tick))
         self.probe_log.append((h[start].tick, surprise <= cfg.pid_probe_limit))
         # Only the most recent probe can be decisive on its own; it is replaced by the next probe.
         self.strong_miss = surprise > 2 * cfg.pid_probe_limit
@@ -505,6 +647,12 @@ class FaultOrAttackDetector:
         """
         return median(abs(b - a) for a, b in zip(values, values[1:]))
 
+    def _level_division(self, n: int) -> float:
+        """An export limited to whole percentage points may hide sub-unit changes."""
+        if self.cfg.quantize or self.h[-1].observed_fields is None:
+            return self.cfg.quantize
+        return 1.0 if all(r.sensor is not None and r.sensor == round(r.sensor) for r in self.h[-n:]) else 0.0
+
     def _impossible_jumps(self, res: list[float]) -> int:
         """How many jumps in the mass-balance error are bigger than sensor noise can ever make.
 
@@ -513,7 +661,7 @@ class FaultOrAttackDetector:
         sometimes look rough by chance; it can never jump further than that limit. Forged values do.
         """
         cfg = self.cfg
-        limit = 4 * cfg.sensor_noise + 2 * cfg.quantize + 0.05
+        limit = 4 * cfg.sensor_noise + 2 * self._level_division(len(res) + 1) + 0.05
         return sum(abs(b - a) > limit for a, b in zip(res, res[1:]))
 
     def _second_finding(self, main: Verdict) -> Verdict | None:
@@ -526,6 +674,7 @@ class FaultOrAttackDetector:
                 continue
             v = rule()
             if v and v.label != "UNKNOWN" and (v.label, v.culprit) != (main.label, main.culprit):
+                self._trace(rule.__name__, v)
                 return v
         return None
 
@@ -676,7 +825,7 @@ class FaultOrAttackDetector:
     def _it_spread(self):
         """An office IT incident followed by a never-seen-before device on the control network: the attack is moving
         from IT into the plant, even before it does anything."""
-        if self.it_since is None or self.last_new_device is None or self.last_new_device < self.it_since:
+        if self.it_since is None or self.last_new_device is None or self.last_new_device <= self.it_since:
             return None
         if self.h[-1].tick - self.last_new_device > self.cfg.it_window:
             return None
@@ -730,8 +879,8 @@ class FaultOrAttackDetector:
                            "and a foreign write was recorded recently. Identify the sender and preserve the logs.")
         network_known = all(has_signals(x, "new_devices", "unknown_writes") for x in self.h[-self.cfg.window:])
         network_seen = any(x.new_devices or x.unknown_writes for x in self.h[-self.cfg.window:])
-        if (network_known and not network_seen and self.last_unplanned is not None
-                and r.tick - self.last_unplanned <= self.cfg.access_window):
+        if (network_known and not network_seen and self.episode_access is not None
+                and self.episode_access < self.episode_start):
             return self._v("PHYSICAL", "Seal opened after unplanned access",
                            "The seal opened without a controller command after unplanned site access. "
                            "No foreign write or new device was recorded in the recent window. "
@@ -772,28 +921,44 @@ class FaultOrAttackDetector:
                            f"The valve command is {cur.valve_cmd:.1f}%, but the controller's own PI law gives "
                            f"{(0.0 if cur.probe else self.u_hat):.1f}% for the readings it received.")
 
+    def _repeat_conflicts_with_flow(self) -> bool:
+        """Require an independent discrepancy in the most recent confirmation window."""
+        n = self.cfg.replay_match + self.cfg.replay_confirm - 1
+        # Over any interval the intermediate sensor errors cancel. Both endpoints
+        # can carry noise, plus half a division each on an integer-level export.
+        bound = 2 * self.cfg.sensor_noise + self._level_division(n) + 1e-9
+        low = high = total = 0.0
+        for error in self.res[-(n - 1):]:
+            if error is None:  # Never integrate across missing or stale inputs.
+                low = high = total = 0.0
+                continue
+            total += error
+            low, high = min(low, total), max(high, total)
+            if high - low > bound:
+                return True
+        return False
+
     def _replay(self):
         k = self.cfg.replay_match
         if len(self.h) < 2 * k:
             return None
         tail = tuple(r.sensor for r in self.h[-k:])
-        if None in tail or max(tail) - min(tail) < 0.5:
-            return None                          # a flat line is the stuck-sensor rule's job
-        i = self.seen.get(tail)
-        # A recording keeps playing, so a real replay matches again next second, one step further on.
-        # Rounded sensors sometimes repeat an old stretch by chance, but such a repeat breaks at once.
+        i = self.seen.get(tail) if None not in tail and max(tail) - min(tail) >= 0.5 else None
         if i is None:
             self.replay_streak = 0
             return None
-        same_tape = self.replay_from is not None and i == self.replay_from + 1
+        # Higher-priority findings can skip this check. Both runs must be contiguous.
+        same_tape = (self.replay_last == self.h[-1].tick - 1
+                     and self.replay_from is not None and i == self.replay_from + 1)
         self.replay_streak = self.replay_streak + 1 if same_tape else 1
-        self.replay_from = i
-        if self.replay_streak >= self.cfg.replay_confirm:
+        self.replay_from, self.replay_last = i, self.h[-1].tick
+        if self.replay_streak >= self.cfg.replay_confirm and self._repeat_conflicts_with_flow():
             i -= self.replay_streak - 1
             k += self.replay_streak - 1
             return self._v("ATTACK", "Replay attack",
-                           f"The last {k} readings are an exact copy of seconds {i}-{i + k - 1}. "
-                           "Real sensor noise never repeats, so this is a recording.")
+                           f"Sensor A at source ticks {self.h[-k].tick}-{self.h[-1].tick} exactly matches "
+                           f"ticks {self.h[i].tick}-{self.h[i + k - 1].tick}. The level changes disagree with "
+                           "the recorded motor feedback and flow. A replay is possible. Check timing and the meters.")
 
     def _probe_echo(self):
         missed = sum(self.probe_results)
@@ -804,16 +969,17 @@ class FaultOrAttackDetector:
                 return None
             if self.strong_miss or missed >= 2:
                 return self._v("ATTACK", "Replay attack",
-                               "The controller secretly closed the supply valve for a few seconds, and sensor A "
-                               "did not show the dip. A live sensor follows the valve; a recording cannot.")
+                               "Sensor A fell less than expected when the valve closed. A replay is possible. "
+                               "Check the sensor timing and flow readings against an independent record.")
             return None
         if missed >= 2:
             return self._v("ATTACK", "Replay attack",
-                           f"The controller secretly paused the pump {len(self.probe_results)} times, and sensor A "
-                           f"failed to dip on {missed} of them. A live sensor follows the pump; a recording cannot.")
+                           f"Sensor A fell less than expected on {missed} of the last {len(self.probe_results)} "
+                           "pump pauses. Check the timing and flow readings before concluding replay.")
 
     def _physics_violation(self):
         cfg = self.cfg
+        self.physics_window = cfg.window + 1
         last = self.h[-4:]
         if len(last) == 4 and all(
             a.sensor is not None and b.sensor is not None and a.outflow is not None
@@ -821,6 +987,7 @@ class FaultOrAttackDetector:
             and b.sensor - a.sensor <= -cfg.fall_limit
             for a, b in zip(last, last[1:])
         ):
+            self.physics_window = 4
             return self._v("ATTACK", "False data injection",
                            "Sensor A keeps falling while the pump is confirmed running and the outflow meter is normal. "
                            "Mass balance says the level must rise, so the reading is forged.")
@@ -889,6 +1056,10 @@ class FaultOrAttackDetector:
         n = cfg.flatline_ticks
         tail = [r.sensor for r in self.h[-n:]]
         if len(tail) == n and None not in tail and len(set(tail)) == 1:
+            last = self.h[-1]
+            if ((tail[0] == 100 and last.switch_high) or (tail[0] == 0 and last.switch_low)) and (
+                    last.sensor_b is not None and abs(last.sensor_b - tail[0]) <= 1):
+                return None  # Both instruments and the limit switch support saturation.
             if cfg.control == "pid" and cfg.probe and cfg.active_probe and self.flat_run < 3 * n:
                 # A rounded sensor can sit on one value by chance. Challenge it first: ask for a probe (the valve
                 # closes briefly, so the real level dips) and call it stuck only if it stays flat right through.
@@ -923,7 +1094,7 @@ class FaultOrAttackDetector:
                            "Slow, smooth divergence is how sensors age." + live)
 
     def _mass_balance(self):
-        """A steady, unexplained gain or loss of water: the signature of a physical fault.
+        """Check the direction of a steady difference between the measured and predicted changes.
 
         Adding up the mass-balance error over the last 1, 2, ... n seconds gives a running total.
         Sensor noise mostly cancels in that sum, so a physical fault draws a straight line
@@ -941,21 +1112,26 @@ class FaultOrAttackDetector:
             return None
         r = self.h[-1]
         b = self._b(r)
-        if b is not None and r.sensor is not None and abs(b - r.sensor) < 2:
+        agree = b is not None and r.sensor is not None and abs(b - r.sensor) < 2
+        if agree and err < 0:
             return self._v("FAULT", "Leak",
-                           f"Both sensors agree, yet {abs(err):.1f}%/s of water goes missing that no meter accounts for. "
+                           f"Both sensors agree, yet {-err:.1f}%/s of water goes missing that no meter accounts for. "
                            "The error is steady, as a physical leak is.")
-        live = self._sensor_live()
+        live = "" if agree else self._sensor_live()
         if live is None:
             return None
         if live is UNCONFIRMED:
             return self._unconfirmed(f"Sensor A changes {err:+.1f}%/s differently from what the valve and outflow "
                                      "meter predict")
+        if err > 0:
+            return self._v("UNKNOWN", "Level above prediction",
+                           f"The rate of change at sensor A is {err:.1f}%/s above the flow prediction. "
+                           "Check the level and flow readings independently and look for unmetered inflow.")
         return self._v("FAULT", "Leak or sensor drift",
                        f"Sensor A changes {err:+.1f}%/s differently from what the pump and outflow meter predict, and the "
                        "error is steady, as physical faults are." + (live or " A backup sensor would tell a leak from drift."))
 
-    def _valve_link(self) -> float | None:
+    def _valve_link(self, *, skip_stalls=False) -> float | None:
         """PID mode: correlation between how the level moved and how the valve says it should
         have moved, over the last link_window seconds. A leak or drift shifts this by a constant,
         which correlation ignores; a recording cannot follow the valve at all."""
@@ -964,7 +1140,19 @@ class FaultOrAttackDetector:
             return None
         xs, ys = [], []
         recent = self.h[-cfg.link_window - 1:]
-        for a, b in zip(recent, recent[1:]):
+        skipped = set()
+        if skip_stalls:
+            # A frozen stretch and its first catch-up step distort correlation.
+            # Require the discrepancy to persist on the remaining observations.
+            start = 0
+            for end in range(1, len(recent) + 1):
+                if end == len(recent) or recent[end].sensor != recent[start].sensor:
+                    if end - start >= cfg.flat_short:
+                        skipped.update(range(start, end))
+                    start = end
+        for i, (a, b) in enumerate(zip(recent, recent[1:])):
+            if i in skipped:
+                continue
             if a.sensor is None or b.sensor is None or a.outflow is None:
                 continue
             xs.append(self._expected_change(a))
@@ -983,14 +1171,16 @@ class FaultOrAttackDetector:
 
     def _ignores_valve(self):
         corr = self._valve_link() if self.cfg.link_limit > -1 else None
-        # A recording keeps ignoring the valve; a fault starting can dent the correlation for a
-        # second or two. So the sensor must ignore the valve several seconds running.
+        if corr is not None and corr < self.cfg.link_limit:
+            stable = self._valve_link(skip_stalls=True)
+            if stable is None or stable >= self.cfg.link_limit:
+                corr = None
         self.link_low = self.link_low + 1 if corr is not None and corr < self.cfg.link_limit else 0
         if self.link_low >= self.cfg.link_persist:
             return self._v("ATTACK", "Replay attack",
-                           f"Over the last {self.cfg.link_window} s, sensor A's movements match the valve's only "
-                           f"{corr:+.2f} (healthy is above {self.cfg.link_limit + 0.35:.2f}). A live sensor follows the "
-                           "valve, even with a leak or drift; a recording cannot.")
+                           f"Over {self.cfg.link_window} s, the correlation between observed and expected level "
+                           f"changes was {corr:+.2f}, below the {self.cfg.link_limit:.2f} threshold. "
+                           "Check sensor timing and flow readings. Replay is one possible cause.")
 
     def _sensor_live(self) -> str | None:
         """Active challenge before blaming equipment (PID mode).

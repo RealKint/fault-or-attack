@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>HAI 22.04 testbed results · Fault or Attack</title>
+<style>/* report.css */</style>
+</head>
+<body>
+<header><b><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="2" stroke="currentColor" fill="none"/><path d="M4 17h6V8h4v13h4v-9h6" stroke="currentColor" stroke-width="2" fill="none"/></svg> Fault or Attack</b><span>Testbed results · HAI 22.04</span><a href="#method">Scoring and data</a></header>
+<main>
+<div class="head">
+  <div><h1>Return water tank</h1><p>Two public test recordings · 47 hours · One sample per second</p></div>
+  <button id="download">Export event scores ↓</button>
+</div>
+<div class="intro">These checks follow the tank’s level and flow control valves. The pump detector runs separately. HAI labels attacks only, so this test cannot score fault versus attack classification.</div>
+<section class="matrix" aria-label="Compare alarm policies">
+  <table><thead><tr><th>Compare policies</th><th>Tank events<br>flagged</th><th>All events<br>flagged</th><th>False alarm<br>episodes</th><th>Time flagged outside<br>events and recovery</th></tr></thead>
+  <tbody id="scores"></tbody></table>
+</section>
+<p class="explain" id="tradeoff"></p>
+<div class="desk">
+  <aside>
+    <div class="bar"><h2>Event list</h2><span id="case-count"></span></div>
+    <nav id="filters" aria-label="Event category"></nav>
+    <div id="queue"></div>
+  </aside>
+  <section class="review">
+    <div class="detail-head">
+      <div class="kicker" id="case-clock"></div><h2 id="case-name"></h2>
+      <p id="case-result"></p><p id="case-context"></p>
+    </div>
+    <div class="plot">
+      <div class="line"><label for="measure">Signals</label>
+        <select id="measure"><option>Tank level</option><option>Outflow</option><option>Level valve</option><option>Outflow valve</option></select>
+        <button id="start">Event start</button><button id="zoom" hidden>Zoom 2 min</button><button id="first">First flag</button>
+      </div>
+      <div id="legend"></div>
+      <div class="canvas"><canvas id="trace" role="img" aria-label="Signal history. Use the time slider for exact readings."></canvas></div>
+      <div class="line cursor">
+        <button id="prev" aria-label="Previous second">‹</button>
+        <input type="range" min="0" step="1" id="time" aria-label="Reading time">
+        <button id="next" aria-label="Next second">›</button>
+        <output for="time" id="stamp"></output>
+      </div>
+      <div id="selection"></div>
+    </div>
+    <div class="tables">
+      <section><h3>Source readings</h3><table><tbody id="values"></tbody></table></section>
+      <section><h3>Checks at this second</h3><table><tbody id="checks"></tbody></table></section>
+    </div>
+  </section>
+</div>
+<details id="method"><summary>Scoring, input files and limits</summary>
+  <div class="method">
+    <section>
+      <h3>What counts as a detection</h3>
+      <p>The checks use ten recorded signals. Calibration uses train1.csv. We compare the resulting flags with the attack labels afterwards. The eight tank events target the level or outflow loops. The other sixteen target different equipment or controls.</p>
+      <p>Any flag from the start of a labelled interval through 60 seconds after its end counts as a detection. A match does not identify the cause. A single flag can be enough. The scorer has no maintenance or equipment fault labels.</p>
+      <p id="strict"></p>
+      <h3>How alarm time is counted</h3>
+      <p>We group flags at most 60 seconds apart into one episode. A false alarm starts outside a labelled attack and the following 600 seconds. The time column counts every second with any active flag outside those exclusions, including the tail of an earlier alarm. Overlapping checks count once.</p>
+      <p id="burden"></p>
+      <p>The original policy raises an alarm for a level or outflow setpoint beyond the training range plus a 5% margin on that range. The second policy keeps this as a note. We chose this comparison after inspecting both test files. It needs an independent test before use.</p>
+    </section>
+    <section>
+      <h3>Reading the plot</h3>
+      <p>The blue and green traces show recorded values. Shading marks the labelled attack. The amber strip marks any active check. The chart uses a local vertical scale. Drag the cursor or use the arrow keys to examine each second, including the minute on either side of the event.</p>
+      <p>Values in the table are rounded for display. Clock times follow the CSV. The source does not specify an offset. The cumulative sum checks compare model errors with thresholds learned from the normal file. Exact replay checking is off because it flagged repeated measurements in training.</p>
+      <h3>Input files · SHA-256</h3><div id="digests"></div>
+    </section>
+  </div>
+</details>
+<footer>Recorded signals and event labels adapted from <a href="https://github.com/icsdataset/hai" rel="noreferrer">HAI 22.04 · NSR/ETRI</a>. Selected signal windows and annotations are shared under <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noreferrer">CC BY-SA 4.0</a>. Fault or Attack computed the checks and scoring comparison.</footer>
+</main>
+<script type="application/json" id="dataset"><!-- data --></script>
+<script>/* report.js */</script>
+</body>
+</html>

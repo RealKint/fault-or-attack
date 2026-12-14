@@ -181,10 +181,14 @@ class TestDetector(unittest.TestCase):
             det = FaultOrAttackDetector(Config())
             return [v for r in TankSimulator(Config(), key, "permanent", backup, 1).run() if (v := det.observe(r))]
 
-        # A stealthy spoof: physics AND the network log agree -> High, with both shown.
-        high = [v for v in levels("stealth", True) if v.label == "ATTACK" and v.confidence == "High"]
-        self.assertTrue(high)
-        self.assertEqual(sorted(e.split(":")[0] for e in high[0].evidence), ["Network", "Physics"])
+        # Timing links two observations, but neither establishes interference.
+        clues = [v for v in levels("stealth", True) if v.culprit == "Disguised attack"]
+        self.assertTrue(clues)
+        self.assertNotIn("High", {v.confidence for v in clues})
+        self.assertEqual(sorted(e.split(":")[0] for e in clues[0].evidence), ["Network", "Physics"])
+        direct = [v for v in levels("command", True) if v.culprit == "Command injection" and v.confidence == "High"]
+        self.assertTrue(direct)
+        self.assertTrue({"Network", "Control"}.issubset(e.split(":")[0] for e in direct[0].evidence))
         # A leak with no backup sensor: one family. Low when it first appears, Medium once steady, never High.
         leak = [v for v in levels("leak", False) if v.label == "FAULT"]
         self.assertEqual(leak[0].confidence, "Low")

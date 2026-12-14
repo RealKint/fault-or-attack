@@ -1,0 +1,93 @@
+/* The local CSV wizard follows the console's table and form conventions. */
+#save-work { width:min(530px,95vw) }
+#save-work .form { grid-template-columns:minmax(0,1fr); gap:10px; line-height:1.5 }
+#save-work .form button { justify-self:start }
+#save-work .form h3 { color:var(--ink); margin:0 }
+#save-work .form h3:nth-of-type(2) { border-top:1px solid var(--line); padding-top:11px }
+#save-work .form p { margin:0; overflow-wrap:anywhere }
+#save-msg { padding:9px; background:var(--bg) }
+#intake .plan-row { margin:0 0 9px; gap:7px }
+.plan-row #csv-filename { flex:1; min-width:120px }
+#resume-info,#resumed-note { margin:0 0 12px; border-left:3px solid #aa6418; background:#fff4da; color:#6c4216; padding:9px 12px; line-height:1.45 }
+#snapshot { flex-wrap:wrap }
+#snapshot #open-save { font-weight:600 }
+#intake[open] { display:flex; flex-direction:column; width:min(805px,96vw); max-height:94dvh; overflow:hidden; font-size:14px }
+#intake .cap h2 { font-size:16px }
+#intake .cap { padding:8px 18px }
+.intake-steps { display:flex; list-style:none; padding:0 18px; margin:0; gap:24px; border-bottom:1px solid var(--line); color:var(--dim); font-size:13px }
+.intake-steps li { padding:9px 0; border-bottom:2px solid transparent }
+.intake-steps [aria-current] { border-color:var(--accent); color:var(--accent); font-weight:600 }
+.intake-body { padding:16px 18px; overflow-y:auto; min-height:0; overflow-wrap:anywhere }
+.intake-body p { margin-top:4px }
+#intake-file h2,#ready-title { font-size:16px }
+.file-row,.focus-row,.mapping-title,.intake-actions,.stored { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.file-row { margin:14px 0 8px }
+.file-row a,.stored a { font-size:13px }
+.recent { margin-top:22px; border-top:1px solid var(--grid); padding-top:14px }
+#recording-list { margin-top:12px }
+.stored { border-top:1px solid var(--grid); padding:9px 0; font-size:13px }
+.stored div { flex:1; min-width:130px }
+.stored small, .mode small { display:block; margin-top:4px }
+#intake button,#intake input,#intake select { font-size:13px }
+.intake-fields { display:grid; grid-template-columns:1.2fr .8fr 1.2fr; gap:10px; margin:10px 0 }
+.intake-fields label { display:grid; gap:3px; font-size:13px; min-width:0; font-weight:600 }
+.intake-fields input { min-width:0; font-weight:400; width:100%; padding:6px 8px }
+#intake-settings { grid-template-columns:repeat(3,minmax(0,1fr)); margin-bottom:4px }
+.mode { margin:14px 0; border:1px solid var(--line); padding:7px 12px 10px; min-width:0 }
+.mode legend { font-size:13px; font-weight:600 }
+.mode label { font-size:13px; margin-right:12px }
+.mode input[type=radio] { margin-left:0; vertical-align:middle }
+.mapping-title { justify-content:space-between; margin:12px 0 6px }
+.table-scroll { max-height:clamp(180px,33dvh,350px); overflow:auto; border:1px solid var(--line); margin-bottom:6px }
+#intake table { table-layout:fixed; text-align:left; font-size:13px }
+#intake td,#intake th { padding:6px 9px }
+#intake-table th { position:sticky; top:0; z-index:1 }
+#intake-table th:last-child { width:39% }
+#intake-table td { padding:4px 9px }
+#intake-table td:first-child { color:var(--ink); font-weight:600 }
+#intake-table td:nth-child(2) { font:12px Consolas,monospace; color:var(--dim) }
+#intake-table select { width:100%; font-weight:400; padding:4px 6px; min-width:0 }
+#intake-table select.ignored { color:var(--dim); background:var(--bg) }
+#intake-table select[aria-invalid=true] { border-color:var(--bad) }
+#ready-summary { color:#17456b; background:#eef6fb; padding:10px 12px; border-left:3px solid var(--accent); margin:12px 0 }
+#ready-summary p { font-size:13px }
+#coverage-table td:first-child { width:36%; color:var(--ink) }
+#coverage-table td:last-child { width:24%; text-align:right; font:12px Consolas,monospace }
+#column-details { font-size:13px; border-bottom:1px solid var(--line); margin-bottom:12px }
+#column-details summary { padding:9px 0 }
+#column-stats { padding:0 0 12px }
+.focus-row { margin-bottom:5px; font-size:13px; font-weight:600 }
+#focus-number { width:92px }
+.intake-actions { border-top:1px solid var(--line); background:var(--bg); padding:11px 18px; font-size:13px }
+#intake-msg { flex:1; color:var(--dim); min-width:120px; overflow-wrap:anywhere }
+#intake-msg.error { color:var(--bad); font-weight:600 }
+@media(max-width:590px) {
+  #intake .cap,.intake-body,.intake-actions { padding:10px 12px }
+  .intake-steps { padding:0 12px; gap:16px }
+  .intake-steps li { padding:7px 0 }
+  .intake-fields,#intake-settings { grid-template-columns:1fr 1fr }
+  #intake-columns>.intake-fields label:last-child { grid-column:1/-1 }
+  .mode label { margin-right:4px; display:block }
+  #intake-table th:nth-child(2),#intake-table td:nth-child(2) { display:none }
+  #intake-table th:last-child { width:57% }
+  #intake-table td,#intake-table th { padding:5px }
+  #intake-table td:first-child:after { content:attr(data-value); display:block; color:var(--dim); font:11px Consolas,monospace; margin-top:2px }
+  #intake td { padding:6px 4px }
+  #intake-msg { flex:1 1 100% }
+  .intake-actions { justify-content:flex-end; gap:6px }
+}
+#intake button:focus-visible { outline-offset:1px }
+#intake-table select { font-family:"Segoe UI", sans-serif }
+#column-stats td:first-child { width:33% }
+#column-stats td:last-child { text-align:right; width:20% }
+#coverage-table td:nth-child(2) { font-size:12px; color:var(--dim) }
+#base-link { margin-top:15px }
+#intake .warn { padding-left:8px; border-left:3px solid var(--warn); margin:8px 0; font-size:13px }
+@media (max-width:520px) {
+  body.site #clock { display:none }
+  #open-recording { font-size:12px }
+  #coverage-table td:first-child { width:33% }
+  #coverage-table td:last-child { width:31%; font-size:11px }
+  #coverage-table td:nth-child(2) { font-size:11px }
+  #coverage-table td:first-child { font-size:12px }
+}

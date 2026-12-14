@@ -1,0 +1,89 @@
+<dialog id="save-work" aria-labelledby="save-work-title">
+  <div class="cap"><h2 id="save-work-title">Save for later</h2><button id="close-save">Close</button></div>
+  <div class="form">
+    <h3>Continue this recording</h3>
+    <p>Progress includes saved notes, review points and incident decisions for this equipment. It contains operator names and notes in plain text. Keep the original CSV with it.</p>
+    <button id="save-progress" class="primary">Save progress ↓</button>
+    <h3>Review a new export</h3>
+    <p>A profile contains the equipment name, site, column mapping and any detector settings. It leaves out measurements and notes.</p>
+    <button id="save-preset">Save equipment profile ↓</button>
+    <p class="sub">To use either file, choose <b>Open CSV</b>, select the CSV and choose <b>Use profile or resume</b>.</p>
+    <p id="save-msg" role="status"></p>
+  </div>
+</dialog>
+<dialog id="intake" aria-labelledby="intake-title">
+  <div class="cap">
+    <h2 id="intake-title">Open recording</h2>
+    <button type="button" id="close-intake">Close</button>
+  </div>
+  <ol class="intake-steps" aria-label="Recording steps">
+    <li aria-current="step">1 · File</li><li>2 · Columns</li><li>3 · Review</li>
+  </ol>
+  <div class="intake-body">
+    <section id="intake-file">
+      <h2>One pump or tank</h2>
+      <p>Choose a CSV with one row per second. Include a timestamp or a tick column that increases by one.</p>
+      <div class="file-row">
+        <button id="choose-csv" class="primary">Choose CSV…</button>
+        <input id="csv-file" type="file" accept=".csv,text/csv" hidden>
+        <button id="try-recording">Try a sample</button>
+        <a href="/example.csv" download="Simulated pump trip.csv">Download sample CSV ↓</a>
+      </div>
+      <p class="sub">UTF-8 · Comma separated · Up to 14,400 rows and 4 MiB</p>
+      <p class="sub">Resuming a review? Choose the original CSV, then use your progress file in Columns.</p>
+      <div class="recent">
+        <h2>Temporary recordings</h2>
+        <p class="sub">The console keeps these reviews in memory on this computer. Download your case before removing it or stopping the server.</p>
+        <div id="recording-list"></div>
+        <p id="base-link" hidden><a href="/">Return to the site console</a></p>
+      </div>
+    </section>
+    <section id="intake-columns" hidden>
+      <div class="mapping-title plan-row">
+        <p id="csv-filename" class="sub"></p>
+        <button id="use-plan">Use profile or resume…</button>
+        <input id="plan-file" type="file" accept=".json,application/json" hidden>
+      </div>
+      <div class="intake-fields">
+        <label>Site<input id="intake-site" maxlength="100" autocomplete="off" placeholder="Site name"></label>
+        <label>Equipment tag<input id="intake-tag" maxlength="64" autocomplete="off" placeholder="P-204"></label>
+        <label>Equipment name<input id="intake-name" maxlength="100" autocomplete="off" placeholder="Transfer pump"></label>
+      </div>
+      <fieldset class="mode">
+        <legend>Analysis</legend>
+        <label><input type="radio" name="analysis" value="evidence" checked> Evidence only</label>
+        <label><input type="radio" name="analysis" value="detector"> On/off pump detector</label>
+        <small id="mode-hint"></small>
+        <div id="intake-settings" class="intake-fields" hidden></div>
+      </fieldset>
+      <div class="mapping-title"><h2>Match CSV columns</h2><small id="map-count"></small></div>
+      <div class="table-scroll">
+        <table id="intake-table">
+          <thead><tr><th>CSV column</th><th>First row</th><th>Use as</th></tr></thead>
+          <tbody id="intake-mapping"></tbody>
+        </table>
+      </div>
+      <small>Level values must be percentages. Leave unavailable signals blank. Ignored columns stay out of the review.</small>
+    </section>
+    <section id="intake-review" hidden>
+      <h2 id="ready-title"></h2>
+      <p id="ready-range" class="sub"></p>
+      <div id="ready-summary"></div>
+      <div class="mapping-title"><h2>Input coverage</h2><small>Rows with readings</small></div>
+      <table id="coverage-table"></table>
+      <details id="column-details"><summary>All columns</summary><div id="column-stats"></div></details>
+      <div id="resume-info" hidden></div>
+      <div class="focus-row">
+        <label for="review-focus">Open at</label>
+        <select id="review-focus"><option value="auto">Latest alarm</option><option value="second">Choose a second</option></select>
+        <label id="focus-field" hidden>Console second <input id="focus-number" type="number" min="1" step="1"></label>
+      </div>
+      <small id="focus-hint"></small>
+    </section>
+  </div>
+  <div class="intake-actions">
+    <span id="intake-msg" role="status" aria-live="polite"></span>
+    <button id="intake-back" hidden>Back</button>
+    <button class="primary" id="intake-next" hidden>Check recording</button>
+  </div>
+</dialog>

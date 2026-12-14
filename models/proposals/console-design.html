@@ -1,0 +1,2658 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Console options · Fault or Attack</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;--bg:#10161c;--surface:#171f26;--line:#36424b;--text:#f1f5f8;--dim:#a9b7c2;--accent:#71c9e9;--good:#75dbb1;--warn:#ffbb61;--bad:#ff8a7f;--active:#233e50;--grid:#233039;background:var(--bg);color:var(--text);font:14px/1.4 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums}
+body.b{--surface:white;--line:#d0d8e1;--bg:#f2f5f8;--text:#152739;--dim:#516477;--accent:#0066a6;--good:#117354;--warn:#925700;--bad:#ac3526;--active:#e2f2fe;--grid:#e1e7ed}
+header,nav,.row,.cap,.pick,.status,.tools,.line{display:flex;align-items:center;gap:14px}button,select{font:inherit;color:inherit;cursor:pointer;border-radius:3px;border:1px solid var(--line);padding:6px 11px;background:var(--surface)}button:hover{border-color:var(--accent);color:var(--accent)}button:focus-visible{outline:2px solid var(--accent)}.pick{padding:7px 20px;font-size:13px;background:#e6ebf0;color:#21384d;border-bottom:1px solid #9daab8;justify-content:center;flex-wrap:wrap}.pick button{background:#fff;border-color:#a4b4c2;padding:5px 13px;color:#223749}.pick button.on{background:#143857;color:white;border-color:#143857}.pick small{font-size:12px;color:#385265}.right{margin-left:auto}
+header{height:54px;background:#131d27;border-bottom:1px solid #35414a;color:white;padding:0 21px}header b{font-size:17px}header span{color:#afc0cb}.b header{background:#103455}.brand{display:flex;align-items:center;gap:10px}
+nav{padding:0 20px;gap:18px;background:var(--surface);border-bottom:1px solid var(--line)}nav button{border:none;border-radius:0;border-bottom:3px solid transparent;height:46px;color:var(--dim);font-weight:600}nav .on{color:var(--text);border-color:var(--accent)}.b nav{display:none}.main{max-width:1750px;padding:16px 20px;margin:auto}.b .main{display:grid;grid-template-columns:290px minmax(0,1fr);padding:0}.b .body{padding:20px}.a aside{display:none}
+aside{background:var(--surface);border-right:1px solid var(--line);min-height:calc(100vh - 105px)}aside button{display:block;text-align:left;width:100%;padding:16px;border:0;border-bottom:1px solid var(--line);border-left:4px solid transparent;border-radius:0}aside .on,.ev.on{background:var(--active);border-left-color:var(--accent)}aside b{display:block;margin:5px 0;font-size:15px}.sub,small{color:var(--dim);font-size:13px}
+.status{padding:12px 16px;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--warn);margin-bottom:14px}.b .status{padding:0 0 16px;background:none;border-width:0;border-bottom:1px solid var(--line)}
+h1,h2,p{margin:0}h1{font-size:21px;font-weight:600;margin:2px 0}h2{font-size:14px;font-weight:600}.b h1{font-size:24px}.tag{letter-spacing:.09em;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--warn)}.primary{background:var(--accent);color:var(--bg);font-weight:600;border-color:transparent}.primary:hover{background:var(--text);color:var(--bg)}
+.board{display:grid;grid-template-columns:minmax(280px,31fr) minmax(365px,42fr) minmax(260px,27fr);gap:12px}.b .board{grid-template-columns:minmax(330px,1fr) minmax(280px,36%)}.panel{background:var(--surface);border:1px solid var(--line);min-width:0;border-radius:3px}.cap{padding:11px 14px;border-bottom:1px solid var(--line);justify-content:space-between}.cap span{font:12px Consolas,monospace;color:var(--dim)}.b .plant{display:none}.b .timeline{grid-column:1}.b .signals{grid-column:1}.b .readings{grid-column:2;grid-row:1}.timeline{grid-column:1/3}.notes{padding:16px;display:grid;gap:10px;align-content:start}.notes p{font-size:13px;color:var(--dim)}.notes strong{font-size:13px}.notes strong:last-of-type{color:var(--accent)}
+svg{display:block}.plant svg{width:100%;height:292px}.plant svg text,.signals text{fill:var(--dim);font:13px 'Segoe UI'}.plant svg .value{font:600 20px Consolas;fill:var(--text)}.signals{padding-bottom:9px}.signals svg{width:100%;height:220px;cursor:crosshair}.legend{padding:10px 14px 0;font-size:12px;color:var(--dim);display:flex;gap:15px}.tools{padding:2px 15px;gap:8px}.tools button{padding:3px 8px;line-height:1.2}input{accent-color:var(--accent);width:100%;min-width:48px;cursor:pointer}.num,td:not(:first-child),time{font-family:Consolas,monospace}.num{white-space:nowrap}table{width:100%;border-collapse:collapse;text-align:right}td,th{padding:7px 13px;font-size:13px}td:first-child,th:first-child{text-align:left;color:var(--dim)}td:last-child{font-weight:600}th{font-size:12px;color:var(--dim);font-weight:500;background:var(--bg)}td{border-top:1px solid var(--grid)}.ev{width:100%;display:grid;grid-template-columns:65px minmax(150px,1fr) minmax(150px,1.45fr);text-align:left;align-items:center;border:0;border-left:3px solid transparent;border-radius:0;padding:12px;border-bottom:1px solid var(--line)}.b .ev{grid-template-columns:55px 1fr}.b .ev small{grid-column:2}.ev time{color:var(--accent)}.ev:last-child{border-bottom:0}.ev b{font-weight:600}.bottom{color:var(--dim);padding:12px 0;font-size:12px}.b .bottom{padding-bottom:0}
+@media(max-width:1110px){.board,.b .board{grid-template-columns:1fr 1fr}.plant{display:none}.b .main{grid-template-columns:230px 1fr}.b .body{padding:10px}.timeline{grid-column:1}.ev{grid-template-columns:50px 1fr}.ev small{grid-column:2}.pick small,nav .right{display:none}}
+@media(max-width:850px){header{padding:10px;height:auto;flex-wrap:wrap}.b .main,.board,.b .board{display:block}.panel{margin-bottom:12px}.main,.b .body{padding:10px}aside{min-height:0}aside button{padding:8px}aside small,aside .tag,header>span:not(.right){display:none}aside b{margin:0}.pick,nav,.status{flex-wrap:wrap;gap:8px}.pick{padding:7px}.pick button{padding:4px}.pick b{display:none}nav{padding:0}nav button{padding:5px;font-size:12px}.plant{display:block}h1,.b h1{font-size:18px}}
+</style></head>
+<body class="a">
+<div class="pick"><b>Design preview</b><button data-look="a">A · Process monitor</button><button data-look="b">B · Incident desk</button><small>Offline simulation · No plant controls</small></div>
+<header><div class="brand"><svg width="28" height="28" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="2" stroke="#74cdea" fill="none"/><path d="M4 17h6V8h4v13h4v-9h6" stroke="#74cdea" stroke-width="2" fill="none"/></svg><b>Fault or Attack</b></div><span>/</span><span>Tank transfer</span><span class="right">Simulation replay</span><b class="num">00:30</b></header>
+<nav id="tabs"></nav>
+<div class="main"><aside><div class="cap"><h2>Investigation queue</h2><span>3 runs</span></div><div id="queue"></div></aside>
+<div class="body">
+<section class="status"><div><div class="tag" id="state"></div><h1 id="title"></h1><p class="sub" id="summary"></p></div><button class="primary right" id="open">Review evidence ↗</button></section>
+<div class="board">
+<section class="panel plant"><div class="cap"><h2>Process view</h2><span>Tank 01 · Pump 01</span></div>
+<svg viewBox="0 0 370 274">
+<defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".8" fill="#33414b"/></pattern></defs>
+<rect width="370" height="274" fill="url(#dots)"/>
+<path d="M14 191H152 M273 191H350" stroke="#697e8d" stroke-width="7" fill="none"/>
+<path d="M35 187l6 4-6 4m293-8 6 4-6 4" fill="#fff"/>
+<circle id="motor" cx="77" cy="191" r="25" fill="#1d403c" stroke="var(--good)" stroke-width="2"/><path d="M61 176l34 15-34 15Z" fill="none" stroke="var(--good)" stroke-width="2"/>
+<rect x="152" y="31" width="121" height="190" rx="7" stroke="#96adbb" stroke-width="2" fill="#11191f"/><rect id="water" x="156" width="113" fill="#235573"/>
+<path d="M153 60H274M153 192H274" stroke="#95afbd" stroke-dasharray="5 4"/>
+<text x="283" y="64">HI 85%</text><text x="283" y="214">LO 15%</text>
+<text x="213" y="108" text-anchor="middle">Level A</text><text id="level" x="213" y="140" class="value" text-anchor="middle"></text>
+<text x="77" y="112" text-anchor="middle">Command</text><text id="cmd" class="value" x="77" y="134" text-anchor="middle"></text>
+<text x="77" y="237" text-anchor="middle">Feedback</text><text id="fb" x="77" y="256" text-anchor="middle" style="font-weight:600;fill:var(--good)"></text>
+<text x="213" y="244" text-anchor="middle">Main tank</text><text x="311" y="177">Outflow</text>
+</svg></section>
+<section class="panel signals"><div class="cap"><h2>Level history</h2><span>30 samples · 1 Hz</span></div><div class="legend"><span style="color:var(--accent)">━ Sensor A</span><span style="color:var(--good)">┄ Sensor B</span><span style="color:var(--warn)">┊ First event</span></div><svg id="trend" viewBox="0 0 460 207"></svg>
+<div class="tools"><button id="prev" aria-label="Previous second">‹</button><input type="range" id="time" min="1" max="30" value="18" aria-label="Console time"><button id="next" aria-label="Next second">›</button><b class="num" id="timeval"></b></div></section>
+<section class="panel readings"><div class="cap"><h2>Readings</h2><span>Previous / selected</span></div><table id="values"></table></section>
+<section class="panel timeline"><div class="cap"><h2>Sequence of events</h2><span>Console seconds</span></div><div id="events"></div></section>
+<section class="panel notes"><strong>Still uncertain</strong><p id="limit"></p><strong>Next check</strong><p id="check"></p><button id="first">Jump to first change</button></section></div>
+<div class="bottom">Recorded simulation · Select an event to compare the readings. The case summary covers the whole recording.</div></div></div>
+<script>
+const runs={
+  "attack": [
+    {
+      "t": 1,
+      "plant_t": 0,
+      "sensor": 50.27362056313355,
+      "sensor_b": 50.26869649223561,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 2,
+      "plant_t": 1,
+      "sensor": 47.73393082063608,
+      "sensor_b": 47.750923197095354,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 3,
+      "plant_t": 2,
+      "sensor": 46.201335687903715,
+      "sensor_b": 46.14161835446716,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 4,
+      "plant_t": 3,
+      "sensor": 44.101910962916044,
+      "sensor_b": 43.8849545966054,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 5,
+      "plant_t": 4,
+      "sensor": 42.063675582484464,
+      "sensor_b": 42.06419012326189,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 6,
+      "plant_t": 5,
+      "sensor": 40.04886785436948,
+      "sensor_b": 39.79517516625516,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 7,
+      "plant_t": 6,
+      "sensor": 37.95858358930117,
+      "sensor_b": 37.93630089724963,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 8,
+      "plant_t": 7,
+      "sensor": 40.13402541489206,
+      "sensor_b": 40.29710990391943,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 9,
+      "plant_t": 8,
+      "sensor": 42.269891811027534,
+      "sensor_b": 42.026760755629184,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 10,
+      "plant_t": 9,
+      "sensor": 43.96720340142777,
+      "sensor_b": 43.86123533318185,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 11,
+      "plant_t": 10,
+      "sensor": 45.721881846847104,
+      "sensor_b": 45.71679416346588,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 12,
+      "plant_t": 11,
+      "sensor": 47.97929992748717,
+      "sensor_b": 47.89144268694099,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 13,
+      "plant_t": 12,
+      "sensor": 49.928408924384684,
+      "sensor_b": 50.23547364594123,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 14,
+      "plant_t": 13,
+      "sensor": 52.01588799374524,
+      "sensor_b": 52.03674254887352,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 8,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 15,
+      "plant_t": 14,
+      "sensor": 53.8421467375377,
+      "sensor_b": 53.714787540753136,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 16,
+      "plant_t": 15,
+      "sensor": 55.89559481153392,
+      "sensor_b": 55.78252749006911,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 1,
+      "new_devices": 1,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Command injection",
+        "confidence": "Low",
+        "reason": "The pump or valve received write commands from a host that is not the controller.",
+        "evidence": [
+          "Network: Command injection"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 17,
+      "plant_t": 16,
+      "sensor": 58.00667972278541,
+      "sensor_b": 58.29975555619862,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 1,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Command injection",
+        "confidence": "Low",
+        "reason": "The pump or valve received write commands from a host that is not the controller.",
+        "evidence": [
+          "Network: Command injection"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 18,
+      "plant_t": 17,
+      "sensor": 60.105269594693574,
+      "sensor_b": 59.80968787437994,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 8,
+      "unknown_writes": 1,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Command injection",
+        "confidence": "Low",
+        "reason": "The pump or valve received write commands from a host that is not the controller.",
+        "evidence": [
+          "Network: Command injection"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 19,
+      "plant_t": 18,
+      "sensor": 62.23676105923575,
+      "sensor_b": 62.17867409013894,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 1,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Command injection",
+        "confidence": "High",
+        "reason": "The pump or valve received write commands from a host that is not the controller.",
+        "evidence": [
+          "Network: Command injection",
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 20,
+      "plant_t": 19,
+      "sensor": 64.14129551341897,
+      "sensor_b": 64.24461068822112,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 1,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Command injection",
+        "confidence": "High",
+        "reason": "The pump or valve received write commands from a host that is not the controller.",
+        "evidence": [
+          "Network: Command injection",
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 21,
+      "plant_t": 20,
+      "sensor": 66.15842214957559,
+      "sensor_b": 66.17453944175281,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 1,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Command injection",
+        "confidence": "High",
+        "reason": "The pump or valve received write commands from a host that is not the controller.",
+        "evidence": [
+          "Network: Command injection",
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 22,
+      "plant_t": 21,
+      "sensor": 67.91299940697024,
+      "sensor_b": 68.28931316410855,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 1,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Command injection",
+        "confidence": "High",
+        "reason": "The pump or valve received write commands from a host that is not the controller.",
+        "evidence": [
+          "Network: Command injection",
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 23,
+      "plant_t": 22,
+      "sensor": 70.27790414398987,
+      "sensor_b": 69.79747437323334,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 1,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Command injection",
+        "confidence": "High",
+        "reason": "The pump or valve received write commands from a host that is not the controller.",
+        "evidence": [
+          "Network: Command injection",
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 24,
+      "plant_t": 23,
+      "sensor": 72.1532023852237,
+      "sensor_b": 72.12989048117505,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 1,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Command injection",
+        "confidence": "High",
+        "reason": "The pump or valve received write commands from a host that is not the controller.",
+        "evidence": [
+          "Network: Command injection",
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 25,
+      "plant_t": 24,
+      "sensor": 73.97768032185515,
+      "sensor_b": 74.01904973288403,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 1,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Command injection",
+        "confidence": "High",
+        "reason": "The pump or valve received write commands from a host that is not the controller.",
+        "evidence": [
+          "Network: Command injection",
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 26,
+      "plant_t": 25,
+      "sensor": 75.99488101729307,
+      "sensor_b": 76.2557719074397,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 8,
+      "unknown_writes": 1,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Command injection",
+        "confidence": "High",
+        "reason": "The pump or valve received write commands from a host that is not the controller.",
+        "evidence": [
+          "Network: Command injection",
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 27,
+      "plant_t": 26,
+      "sensor": 78.0014136627297,
+      "sensor_b": 78.1998237190264,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 1,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Command injection",
+        "confidence": "High",
+        "reason": "The pump or valve received write commands from a host that is not the controller.",
+        "evidence": [
+          "Network: Command injection",
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 28,
+      "plant_t": 27,
+      "sensor": 79.9132999090361,
+      "sensor_b": 80.23065593726362,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 1,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Command injection",
+        "confidence": "High",
+        "reason": "The pump or valve received write commands from a host that is not the controller.",
+        "evidence": [
+          "Network: Command injection",
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 29,
+      "plant_t": 28,
+      "sensor": 82.2408021003274,
+      "sensor_b": 81.97758904600241,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 1,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Command injection",
+        "confidence": "High",
+        "reason": "The pump or valve received write commands from a host that is not the controller.",
+        "evidence": [
+          "Network: Command injection",
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 30,
+      "plant_t": 29,
+      "sensor": 84.04164115027893,
+      "sensor_b": 84.25321637154194,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 1,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Command injection",
+        "confidence": "High",
+        "reason": "The pump or valve received write commands from a host that is not the controller.",
+        "evidence": [
+          "Network: Command injection",
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    }
+  ],
+  "pump": [
+    {
+      "t": 1,
+      "plant_t": 0,
+      "sensor": 49.780618546467444,
+      "sensor_b": 50.20846024216234,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 2,
+      "plant_t": 1,
+      "sensor": 48.158264771385966,
+      "sensor_b": 47.853041415443656,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 3,
+      "plant_t": 2,
+      "sensor": 45.99729741328121,
+      "sensor_b": 45.96973099989929,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 4,
+      "plant_t": 3,
+      "sensor": 44.09102850568557,
+      "sensor_b": 44.17330673273322,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 5,
+      "plant_t": 4,
+      "sensor": 41.75642483514192,
+      "sensor_b": 41.71711756899059,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 8,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 6,
+      "plant_t": 5,
+      "sensor": 40.2016045064542,
+      "sensor_b": 39.959805684845314,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 7,
+      "plant_t": 6,
+      "sensor": 38.15754985460117,
+      "sensor_b": 37.701445437137075,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 8,
+      "plant_t": 7,
+      "sensor": 39.96745048258246,
+      "sensor_b": 40.13314218555405,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 9,
+      "plant_t": 8,
+      "sensor": 41.83751185993386,
+      "sensor_b": 42.26741694450394,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 10,
+      "plant_t": 9,
+      "sensor": 44.24114736275914,
+      "sensor_b": 43.718644878012384,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 11,
+      "plant_t": 10,
+      "sensor": 45.71559476580747,
+      "sensor_b": 46.025174732887486,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 12,
+      "plant_t": 11,
+      "sensor": 48.26385310789589,
+      "sensor_b": 47.929086152841705,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 8,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 13,
+      "plant_t": 12,
+      "sensor": 49.830359609522624,
+      "sensor_b": 49.95366991659389,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 14,
+      "plant_t": 13,
+      "sensor": 47.71786080480254,
+      "sensor_b": 47.83345133202144,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 15,
+      "plant_t": 14,
+      "sensor": 45.963205249459016,
+      "sensor_b": 45.99796003809778,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 16,
+      "plant_t": 15,
+      "sensor": 47.840359724431764,
+      "sensor_b": 47.839028979201814,
+      "pump_cmd": true,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 17,
+      "plant_t": 16,
+      "sensor": 45.831814037685696,
+      "sensor_b": 45.976307494725724,
+      "pump_cmd": true,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "FAULT",
+        "culprit": "Pump failure",
+        "confidence": "Low",
+        "reason": "The controller commands the pump ON but the motor feedback shows it is not running.",
+        "evidence": [
+          "Control: Pump failure"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 18,
+      "plant_t": 17,
+      "sensor": 43.87445074504035,
+      "sensor_b": 43.7134755994456,
+      "pump_cmd": true,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "FAULT",
+        "culprit": "Pump failure",
+        "confidence": "Low",
+        "reason": "The controller commands the pump ON but the motor feedback shows it is not running.",
+        "evidence": [
+          "Control: Pump failure"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 19,
+      "plant_t": 18,
+      "sensor": 42.2031649226835,
+      "sensor_b": 42.034490730877415,
+      "pump_cmd": true,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "FAULT",
+        "culprit": "Pump failure",
+        "confidence": "Low",
+        "reason": "The controller commands the pump ON but the motor feedback shows it is not running.",
+        "evidence": [
+          "Control: Pump failure"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 20,
+      "plant_t": 19,
+      "sensor": 40.08603111604205,
+      "sensor_b": 39.81219825781942,
+      "pump_cmd": true,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "FAULT",
+        "culprit": "Pump failure",
+        "confidence": "Low",
+        "reason": "The controller commands the pump ON but the motor feedback shows it is not running.",
+        "evidence": [
+          "Control: Pump failure"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 21,
+      "plant_t": 20,
+      "sensor": 38.29621690658139,
+      "sensor_b": 38.21665877655293,
+      "pump_cmd": true,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "FAULT",
+        "culprit": "Pump failure",
+        "confidence": "Low",
+        "reason": "The controller commands the pump ON but the motor feedback shows it is not running.",
+        "evidence": [
+          "Control: Pump failure"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 22,
+      "plant_t": 21,
+      "sensor": 35.77326119614875,
+      "sensor_b": 35.90034433148135,
+      "pump_cmd": true,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "FAULT",
+        "culprit": "Pump failure",
+        "confidence": "Low",
+        "reason": "The controller commands the pump ON but the motor feedback shows it is not running.",
+        "evidence": [
+          "Control: Pump failure"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 23,
+      "plant_t": 22,
+      "sensor": 34.1336542258009,
+      "sensor_b": 34.12747864306811,
+      "pump_cmd": true,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "FAULT",
+        "culprit": "Pump failure",
+        "confidence": "Low",
+        "reason": "The controller commands the pump ON but the motor feedback shows it is not running.",
+        "evidence": [
+          "Control: Pump failure"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 24,
+      "plant_t": 23,
+      "sensor": 32.262664294312245,
+      "sensor_b": 31.95406414220942,
+      "pump_cmd": true,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "FAULT",
+        "culprit": "Pump failure",
+        "confidence": "Low",
+        "reason": "The controller commands the pump ON but the motor feedback shows it is not running.",
+        "evidence": [
+          "Control: Pump failure"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 25,
+      "plant_t": 24,
+      "sensor": 30.19885771917457,
+      "sensor_b": 30.103019643058413,
+      "pump_cmd": true,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "FAULT",
+        "culprit": "Pump failure",
+        "confidence": "Low",
+        "reason": "The controller commands the pump ON but the motor feedback shows it is not running.",
+        "evidence": [
+          "Control: Pump failure"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 26,
+      "plant_t": 25,
+      "sensor": 27.8828937707427,
+      "sensor_b": 28.053421027869085,
+      "pump_cmd": true,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 8,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "FAULT",
+        "culprit": "Pump failure",
+        "confidence": "Low",
+        "reason": "The controller commands the pump ON but the motor feedback shows it is not running.",
+        "evidence": [
+          "Control: Pump failure"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 27,
+      "plant_t": 26,
+      "sensor": 26.230396425650426,
+      "sensor_b": 26.2086274762083,
+      "pump_cmd": true,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "FAULT",
+        "culprit": "Pump failure",
+        "confidence": "Medium",
+        "reason": "The controller commands the pump ON but the motor feedback shows it is not running.",
+        "evidence": [
+          "Control: Pump failure"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 28,
+      "plant_t": 27,
+      "sensor": 24.00411567846263,
+      "sensor_b": 24.0543467409044,
+      "pump_cmd": true,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "FAULT",
+        "culprit": "Pump failure",
+        "confidence": "Medium",
+        "reason": "The controller commands the pump ON but the motor feedback shows it is not running.",
+        "evidence": [
+          "Control: Pump failure"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 29,
+      "plant_t": 28,
+      "sensor": 21.721697245164226,
+      "sensor_b": 21.84662573119926,
+      "pump_cmd": true,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "FAULT",
+        "culprit": "Pump failure",
+        "confidence": "Medium",
+        "reason": "The controller commands the pump ON but the motor feedback shows it is not running.",
+        "evidence": [
+          "Control: Pump failure"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 30,
+      "plant_t": 29,
+      "sensor": 20.17946065655937,
+      "sensor_b": 19.949606507607253,
+      "pump_cmd": true,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "FAULT",
+        "culprit": "Pump failure",
+        "confidence": "Medium",
+        "reason": "The controller commands the pump ON but the motor feedback shows it is not running.",
+        "evidence": [
+          "Control: Pump failure"
+        ],
+        "conflicts": []
+      }
+    }
+  ],
+  "tricky": [
+    {
+      "t": 1,
+      "plant_t": 0,
+      "sensor": 50.27362056313355,
+      "sensor_b": 50.26869649223561,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 2,
+      "plant_t": 1,
+      "sensor": 47.73393082063608,
+      "sensor_b": 47.750923197095354,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 3,
+      "plant_t": 2,
+      "sensor": 46.201335687903715,
+      "sensor_b": 46.14161835446716,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 4,
+      "plant_t": 3,
+      "sensor": 44.101910962916044,
+      "sensor_b": 43.8849545966054,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 5,
+      "plant_t": 4,
+      "sensor": 42.063675582484464,
+      "sensor_b": 42.06419012326189,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 6,
+      "plant_t": 5,
+      "sensor": 40.04886785436948,
+      "sensor_b": 39.79517516625516,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 7,
+      "plant_t": 6,
+      "sensor": 37.95858358930117,
+      "sensor_b": 37.93630089724963,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 8,
+      "plant_t": 7,
+      "sensor": 40.13402541489206,
+      "sensor_b": 40.29710990391943,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 9,
+      "plant_t": 8,
+      "sensor": 42.269891811027534,
+      "sensor_b": 42.026760755629184,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 10,
+      "plant_t": 9,
+      "sensor": 43.96720340142777,
+      "sensor_b": 43.86123533318185,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 11,
+      "plant_t": 10,
+      "sensor": 45.721881846847104,
+      "sensor_b": 45.71679416346588,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 12,
+      "plant_t": 11,
+      "sensor": 47.97929992748717,
+      "sensor_b": 47.89144268694099,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 13,
+      "plant_t": 12,
+      "sensor": 49.928408924384684,
+      "sensor_b": 50.23547364594123,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 14,
+      "plant_t": 13,
+      "sensor": 52.01588799374524,
+      "sensor_b": 52.03674254887352,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 8,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 15,
+      "plant_t": 14,
+      "sensor": 53.8421467375377,
+      "sensor_b": 53.714787540753136,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 16,
+      "plant_t": 15,
+      "sensor": 55.09559481153392,
+      "sensor_b": 55.78252749006911,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 1,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 17,
+      "plant_t": 16,
+      "sensor": 56.406679722785405,
+      "sensor_b": 58.29975555619862,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 18,
+      "plant_t": 17,
+      "sensor": 57.705269594693576,
+      "sensor_b": 59.80968787437994,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 8,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 19,
+      "plant_t": 18,
+      "sensor": 59.036761059235744,
+      "sensor_b": 62.17867409013894,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 20,
+      "plant_t": 19,
+      "sensor": 60.14129551341897,
+      "sensor_b": 64.24461068822112,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": null
+    },
+    {
+      "t": 21,
+      "plant_t": 20,
+      "sensor": 57.358422149575595,
+      "sensor_b": 62.174539441752806,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Disguised attack",
+        "confidence": "High",
+        "reason": "It looks like 'leak or sensor drift', but it began 5 s after a never-seen-before device joined the control network. Treat it as a suspected attack while investigating. Timing alone does not prove interference; verify the device and the equipment.",
+        "evidence": [
+          "Physics: Leak or sensor drift",
+          "Network: a never-seen-before device joined the control network at second 15"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 22,
+      "plant_t": 21,
+      "sensor": 54.31299940697022,
+      "sensor_b": 60.289313164108535,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Disguised attack",
+        "confidence": "High",
+        "reason": "It looks like 'leak or sensor drift', but it began 6 s after a never-seen-before device joined the control network. Treat it as a suspected attack while investigating. Timing alone does not prove interference; verify the device and the equipment.",
+        "evidence": [
+          "Physics: Leak or sensor drift",
+          "Network: a never-seen-before device joined the control network at second 15"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 23,
+      "plant_t": 22,
+      "sensor": 51.87790414398987,
+      "sensor_b": 57.79747437323335,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Disguised attack",
+        "confidence": "High",
+        "reason": "It looks like 'sensor drift', but it began 7 s after a never-seen-before device joined the control network. Treat it as a suspected attack while investigating. Timing alone does not prove interference; verify the device and the equipment.",
+        "evidence": [
+          "Hard-wired: Sensor drift",
+          "Network: a never-seen-before device joined the control network at second 15",
+          "Physics: Leak or sensor drift"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 24,
+      "plant_t": 23,
+      "sensor": 48.95320238522369,
+      "sensor_b": 56.12989048117503,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Disguised attack",
+        "confidence": "High",
+        "reason": "It looks like 'sensor drift', but it began 8 s after a never-seen-before device joined the control network. Treat it as a suspected attack while investigating. Timing alone does not prove interference; verify the device and the equipment.",
+        "evidence": [
+          "Hard-wired: Sensor drift",
+          "Network: a never-seen-before device joined the control network at second 15",
+          "Physics: Leak or sensor drift"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 25,
+      "plant_t": 24,
+      "sensor": 45.97768032185515,
+      "sensor_b": 54.019049732884035,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 9,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Disguised attack",
+        "confidence": "High",
+        "reason": "It looks like 'sensor drift', but it began 9 s after a never-seen-before device joined the control network. Treat it as a suspected attack while investigating. Timing alone does not prove interference; verify the device and the equipment.",
+        "evidence": [
+          "Hard-wired: Sensor drift",
+          "Network: a never-seen-before device joined the control network at second 15",
+          "Physics: Leak or sensor drift"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 26,
+      "plant_t": 25,
+      "sensor": 43.19488101729306,
+      "sensor_b": 52.25577190743969,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 8,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Disguised attack",
+        "confidence": "High",
+        "reason": "It looks like 'sensor drift', but it began 10 s after a never-seen-before device joined the control network. Treat it as a suspected attack while investigating. Timing alone does not prove interference; verify the device and the equipment.",
+        "evidence": [
+          "Hard-wired: Sensor drift",
+          "Network: a never-seen-before device joined the control network at second 15",
+          "Physics: Leak or sensor drift"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 27,
+      "plant_t": 26,
+      "sensor": 40.401413662729695,
+      "sensor_b": 50.19982371902639,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 12,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Disguised attack",
+        "confidence": "High",
+        "reason": "It looks like 'sensor drift', but it began 11 s after a never-seen-before device joined the control network. Treat it as a suspected attack while investigating. Timing alone does not prove interference; verify the device and the equipment.",
+        "evidence": [
+          "Hard-wired: Sensor drift",
+          "Network: a never-seen-before device joined the control network at second 15",
+          "Physics: Leak or sensor drift"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 28,
+      "plant_t": 27,
+      "sensor": 37.513299909036085,
+      "sensor_b": 48.230655937263606,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 10,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Disguised attack",
+        "confidence": "High",
+        "reason": "It looks like 'sensor drift', but it began 12 s after a never-seen-before device joined the control network. Treat it as a suspected attack while investigating. Timing alone does not prove interference; verify the device and the equipment.",
+        "evidence": [
+          "Hard-wired: Sensor drift",
+          "Network: a never-seen-before device joined the control network at second 15",
+          "Physics: Leak or sensor drift"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 29,
+      "plant_t": 28,
+      "sensor": 35.04080210032739,
+      "sensor_b": 45.9775890460024,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Disguised attack",
+        "confidence": "High",
+        "reason": "It looks like 'sensor drift', but it began 13 s after a never-seen-before device joined the control network. Treat it as a suspected attack while investigating. Timing alone does not prove interference; verify the device and the equipment.",
+        "evidence": [
+          "Hard-wired: Sensor drift",
+          "Network: a never-seen-before device joined the control network at second 15",
+          "Physics: Leak or sensor drift"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 30,
+      "plant_t": 29,
+      "sensor": 32.04164115027892,
+      "sensor_b": 44.25321637154193,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": 11,
+      "unknown_writes": 0,
+      "new_devices": 0,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Disguised attack",
+        "confidence": "High",
+        "reason": "It looks like 'sensor drift', but it began 14 s after a never-seen-before device joined the control network. Treat it as a suspected attack while investigating. Timing alone does not prove interference; verify the device and the equipment.",
+        "evidence": [
+          "Hard-wired: Sensor drift",
+          "Network: a never-seen-before device joined the control network at second 15",
+          "Physics: Leak or sensor drift"
+        ],
+        "conflicts": []
+      }
+    }
+  ],
+  "missing": [
+    {
+      "t": 1,
+      "plant_t": 0,
+      "sensor": 50.27362056313355,
+      "sensor_b": 50.26869649223561,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 2,
+      "plant_t": 1,
+      "sensor": 47.73393082063608,
+      "sensor_b": 47.750923197095354,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 3,
+      "plant_t": 2,
+      "sensor": 46.201335687903715,
+      "sensor_b": 46.14161835446716,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 4,
+      "plant_t": 3,
+      "sensor": 44.101910962916044,
+      "sensor_b": 43.8849545966054,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 5,
+      "plant_t": 4,
+      "sensor": 42.063675582484464,
+      "sensor_b": 42.06419012326189,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 6,
+      "plant_t": 5,
+      "sensor": 40.04886785436948,
+      "sensor_b": 39.79517516625516,
+      "pump_cmd": false,
+      "pump_feedback": false,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 7,
+      "plant_t": 6,
+      "sensor": 37.95858358930117,
+      "sensor_b": 37.93630089724963,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 8,
+      "plant_t": 7,
+      "sensor": 40.13402541489206,
+      "sensor_b": 40.29710990391943,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 9,
+      "plant_t": 8,
+      "sensor": 42.269891811027534,
+      "sensor_b": 42.026760755629184,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 10,
+      "plant_t": 9,
+      "sensor": 43.96720340142777,
+      "sensor_b": 43.86123533318185,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 11,
+      "plant_t": 10,
+      "sensor": 45.721881846847104,
+      "sensor_b": 45.71679416346588,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 12,
+      "plant_t": 11,
+      "sensor": 47.97929992748717,
+      "sensor_b": 47.89144268694099,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 13,
+      "plant_t": 12,
+      "sensor": 49.928408924384684,
+      "sensor_b": 50.23547364594123,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 14,
+      "plant_t": 13,
+      "sensor": 52.01588799374524,
+      "sensor_b": 52.03674254887352,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 15,
+      "plant_t": 14,
+      "sensor": 53.8421467375377,
+      "sensor_b": 53.714787540753136,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 16,
+      "plant_t": 15,
+      "sensor": 55.89559481153392,
+      "sensor_b": 55.78252749006911,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 17,
+      "plant_t": 16,
+      "sensor": 58.00667972278541,
+      "sensor_b": 58.29975555619862,
+      "pump_cmd": true,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 18,
+      "plant_t": 17,
+      "sensor": 60.105269594693574,
+      "sensor_b": 59.80968787437994,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "UNKNOWN",
+        "culprit": "Monitoring incomplete",
+        "confidence": "Low",
+        "reason": "These inputs were not recorded: packets, new_devices, unknown_writes. Checks that need them are disabled. Restore the inputs; absence of data is not an all-clear.",
+        "evidence": [
+          "Input availability: missing measurements"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 19,
+      "plant_t": 18,
+      "sensor": 62.23676105923575,
+      "sensor_b": 62.17867409013894,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Unauthorised pump control",
+        "confidence": "Low",
+        "reason": "The pump is running although the controller commanded it OFF. A failed pump stops; it cannot start itself.",
+        "evidence": [
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 20,
+      "plant_t": 19,
+      "sensor": 64.14129551341897,
+      "sensor_b": 64.24461068822112,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Unauthorised pump control",
+        "confidence": "Low",
+        "reason": "The pump is running although the controller commanded it OFF. A failed pump stops; it cannot start itself.",
+        "evidence": [
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 21,
+      "plant_t": 20,
+      "sensor": 66.15842214957559,
+      "sensor_b": 66.17453944175281,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Unauthorised pump control",
+        "confidence": "Low",
+        "reason": "The pump is running although the controller commanded it OFF. A failed pump stops; it cannot start itself.",
+        "evidence": [
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 22,
+      "plant_t": 21,
+      "sensor": 67.91299940697024,
+      "sensor_b": 68.28931316410855,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Unauthorised pump control",
+        "confidence": "Low",
+        "reason": "The pump is running although the controller commanded it OFF. A failed pump stops; it cannot start itself.",
+        "evidence": [
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 23,
+      "plant_t": 22,
+      "sensor": 70.27790414398987,
+      "sensor_b": 69.79747437323334,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Unauthorised pump control",
+        "confidence": "Low",
+        "reason": "The pump is running although the controller commanded it OFF. A failed pump stops; it cannot start itself.",
+        "evidence": [
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 24,
+      "plant_t": 23,
+      "sensor": 72.1532023852237,
+      "sensor_b": 72.12989048117505,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Unauthorised pump control",
+        "confidence": "Low",
+        "reason": "The pump is running although the controller commanded it OFF. A failed pump stops; it cannot start itself.",
+        "evidence": [
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 25,
+      "plant_t": 24,
+      "sensor": 73.97768032185515,
+      "sensor_b": 74.01904973288403,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Unauthorised pump control",
+        "confidence": "Low",
+        "reason": "The pump is running although the controller commanded it OFF. A failed pump stops; it cannot start itself.",
+        "evidence": [
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 26,
+      "plant_t": 25,
+      "sensor": 75.99488101729307,
+      "sensor_b": 76.2557719074397,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Unauthorised pump control",
+        "confidence": "Low",
+        "reason": "The pump is running although the controller commanded it OFF. A failed pump stops; it cannot start itself.",
+        "evidence": [
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 27,
+      "plant_t": 26,
+      "sensor": 78.0014136627297,
+      "sensor_b": 78.1998237190264,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Unauthorised pump control",
+        "confidence": "Low",
+        "reason": "The pump is running although the controller commanded it OFF. A failed pump stops; it cannot start itself.",
+        "evidence": [
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 28,
+      "plant_t": 27,
+      "sensor": 79.9132999090361,
+      "sensor_b": 80.23065593726362,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Unauthorised pump control",
+        "confidence": "Low",
+        "reason": "The pump is running although the controller commanded it OFF. A failed pump stops; it cannot start itself.",
+        "evidence": [
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 29,
+      "plant_t": 28,
+      "sensor": 82.2408021003274,
+      "sensor_b": 81.97758904600241,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Unauthorised pump control",
+        "confidence": "Medium",
+        "reason": "The pump is running although the controller commanded it OFF. A failed pump stops; it cannot start itself.",
+        "evidence": [
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    },
+    {
+      "t": 30,
+      "plant_t": 29,
+      "sensor": 84.04164115027893,
+      "sensor_b": 84.25321637154194,
+      "pump_cmd": false,
+      "pump_feedback": true,
+      "power_ok": true,
+      "packets": null,
+      "unknown_writes": null,
+      "new_devices": null,
+      "outflow": 2.0,
+      "switch_high": false,
+      "switch_low": false,
+      "verdict": {
+        "label": "ATTACK",
+        "culprit": "Unauthorised pump control",
+        "confidence": "Medium",
+        "reason": "The pump is running although the controller commanded it OFF. A failed pump stops; it cannot start itself.",
+        "evidence": [
+          "Control: Unauthorised pump control"
+        ],
+        "conflicts": []
+      }
+    }
+  ]
+}
+, $=id=>document.getElementById(id);
+const cases=[
+['attack','Pump kept running','Outside write · Check sender','Motor feedback stayed on after a stop command','A new device and the first outside write appeared together at 16 s.','The recording cannot identify the sender or establish authorisation.','Compare the command log with approved maintenance work.',[[16,'Device joined · Outside write','Same sample. Order unknown.'],[17,'Another outside write','Command and feedback still agree.'],[18,'Pump command switched off','Motor feedback still reads running.'],[19,'Mismatch persisted','Two consecutive readings disagree.']]],
+['pump','Pump stopped','Possible fault · Verify feedback','Motor feedback stopped while the command stayed on','Power remained available throughout the recording.','A failed contact can look like a stopped motor.','Ask maintenance to compare feedback with a separate flow reading.',[[16,'Feedback changed to stopped','Command remained on.'],[17,'Mismatch persisted','Second consecutive sample.'],[27,'Discrepancy continues','No outside writes recorded.'],[30,'Level reached 20.18%','Both sensors show a drop.']]],
+['tricky','Sensors disagree','Sensor discrepancy · Cause unresolved','The two level readings diverged','A device joined 5 seconds before the detector flagged a change.','Timing alone cannot tell us whether the device affected either sensor.','Compare both readings with an independent level check.',[[16,'New device','No outside writes recorded.'],[21,'Level disagreement flagged','Sensors differ by 4.82 points.'],[23,'Backup check flagged drift','Sensor B reads 57.80%.'],[25,'Gap exceeded 8 points','Both readings remain available.']]]];
+let index=0,t=18;
+function render(){
+let [key,name,state,title,summary,limit,check,events]=cases[index],rows=runs[key],r=rows[t-1],p=rows[t-2];
+for(let [id,value] of Object.entries({state,title,summary,limit,check,level:r.sensor.toFixed(2)+'%',cmd:r.pump_cmd?'ON':'OFF',fb:r.pump_feedback?'RUNNING':'STOPPED',timeval:t+' s'}))$(id).textContent=value;
+$('water').setAttribute('y',217-1.82*r.sensor);$('water').setAttribute('height',1.82*r.sensor);$('motor').style.fill=r.pump_feedback?'#1d403c':'#343f48';
+$('time').value=t;
+$('tabs').innerHTML=cases.map((c,i)=>'<button data-i="'+i+'" class="'+(i===index?'on':'')+'">'+c[1]+'</button>').join('')+'<small class="right">Simulated recordings</small>';
+$('queue').innerHTML=cases.map((c,i)=>'<button data-i="'+i+'" class="'+(i===index?'on':'')+'"><div class="tag">Run 0'+(i+1)+'</div><b>'+c[1]+'</b><small>'+c[2]+'</small></button>').join('');
+$('events').innerHTML=events.map(([s,a,b])=>'<button data-t="'+s+'" class="ev '+(s===t?'on':'')+'"><time>'+s+' s</time><b>'+a+'</b><small>'+b+'</small></button>').join('');
+const x=i=>44+i*13.7,y=n=>175-1.52*n;
+$('trend').innerHTML=[0,25,50,75,100].map(n=>'<path d="M44 '+y(n)+'H443" stroke="var(--line)"/><text x="36" y="'+(y(n)+4)+'" text-anchor="end">'+n+'%</text>').join('')+[1,5,10,15,20,25,30].map(n=>'<text x="'+x(n-1)+'" y="197" text-anchor="middle">'+n+'s</text>').join('')+['sensor','sensor_b'].map((k,i)=>'<polyline fill="none" stroke="'+(i?'var(--good)':'var(--accent)')+'" stroke-width="'+(i?2:3)+'" stroke-dasharray="'+(i?'6 4':'')+'" points="'+rows.map((r,j)=>x(j)+','+y(r[k])).join(' ')+'"/>').join('')+'<path d="M'+x(events[0][0]-1)+' 14V175" stroke="var(--warn)" stroke-dasharray="4 3"/><path d="M'+x(t-1)+' 14V175" stroke="var(--text)"/><circle cx="'+x(t-1)+'" cy="'+y(r.sensor)+'" r="4" fill="var(--accent)" stroke="var(--text)"/>';
+$('values').innerHTML='<tr><th>Signal</th><th>'+(p?t-1+' s':'—')+'</th><th>'+t+' s</th></tr>'+[['Command','pump_cmd'],['Motor feedback','pump_feedback'],['Level A','sensor'],['Level B','sensor_b'],['Power','power_ok'],['New devices','new_devices'],['Outside writes','unknown_writes'],['Packets / s','packets']].map(([n,k])=>{
+let fmt=a=>!a?'—':k.startsWith('sensor')?a[k].toFixed(2)+'%':k==='pump_cmd'?(a[k]?'On':'Off'):k==='pump_feedback'?(a[k]?'Running':'Stopped'):k==='power_ok'?(a[k]?'OK':'Lost'):a[k];
+return '<tr><td>'+n+'</td><td>'+fmt(p)+'</td><td style="color:'+(p&&p[k]!==r[k]&&!k.startsWith('sensor')&&k!=='packets'?'var(--warn)':'inherit')+'">'+fmt(r)+'</td></tr>'}).join('');
+document.querySelectorAll('[data-look]').forEach(b=>b.classList.toggle('on',b.dataset.look===document.body.className))
+}
+document.addEventListener('click',e=>{let b=e.target.closest('button');if(!b)return;
+if(b.dataset.look)document.body.className=b.dataset.look;
+if(b.dataset.i!==undefined){index=+b.dataset.i;t=cases[index][7][0][0]}
+if(b.dataset.t)t=+b.dataset.t;
+if(b.id==='prev')t=Math.max(1,t-1);if(b.id==='next')t=Math.min(30,t+1);
+if(b.id==='first')t=cases[index][7][0][0];
+if(b.id==='open'){location.href='console-detail-preview.html#'+cases[index][0]+'-'+t;return}
+render()});
+$('time').oninput=e=>{t=+e.target.value;render()};
+$('trend').onclick=e=>{let v=new DOMPoint(e.clientX,e.clientY).matrixTransform($('trend').getScreenCTM().inverse());t=Math.min(30,Math.max(1,Math.round((v.x-44)/13.7)+1));render()};render();
+</script></body></html>

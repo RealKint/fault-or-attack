@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import random
+import sys
 from dataclasses import replace
 
 from pathlib import Path
@@ -86,6 +87,8 @@ def main(argv: list[str] | None = None) -> None:
                           "and resolve, and a lab panel for drills. Open the address it prints in a browser")
     adm.add_argument("--replay-csv", metavar="FILE.csv",
                      help="with --admin: play back recorded plant readings instead of the simulator")
+    adm.add_argument("--site", metavar="FILE.json",
+                     help="with --admin: review completed pump recordings from a site manifest")
     adm.add_argument("--columns", metavar="ours=theirs,...",
                      help="with --replay-csv: map your file's column names, e.g. sensor=LIT101,pump_cmd=P101")
     adm.add_argument("--make-sample", metavar="FILE.csv",
@@ -98,6 +101,27 @@ def main(argv: list[str] | None = None) -> None:
                      help="with --admin: simulate a tank WITHOUT backup sensor B (it is fitted by default)")
     adm.add_argument("--no-log", action="store_true", help="with --admin: do not write the audit log to admin_logs/")
     args = p.parse_args(argv)
+    if args.site is not None:
+        if not args.admin:
+            p.error("--site requires --admin")
+        allowed = {"--site", "--admin", "--host", "--port", "--password", "--no-log"}
+        given = argv if argv is not None else sys.argv[1:]
+        clashes = {arg.partition("=")[0] for arg in given if arg.startswith("--")} - allowed
+        if clashes:
+            p.error("--site cannot be combined with " + ", ".join(sorted(clashes)))
+        if not 0 <= args.port <= 65535:
+            p.error("--port must be between 0 and 65535")
+        from .admin.server import DEFAULT_LOG_DIR, serve
+        from .admin.site import load_site
+        try:
+            site = load_site(_project_path(args.site), log_dir=None if args.no_log else DEFAULT_LOG_DIR)
+        except (ValueError, OSError) as error:
+            p.error(f"--site: {error}")
+        try:
+            serve(site, args.host, args.port, args.password)
+        except OSError as error:
+            p.error(f"cannot start the web server on {args.host}:{args.port}: {error}")
+        return
     if args.rig_export:
         clashes = [flag for flag, used in (("--admin", args.admin), ("--web", args.web), ("--hai", args.hai),
                    ("--realistic", args.realistic), ("--fault", args.fault), ("--attack", args.attack),
@@ -252,7 +276,7 @@ def _admin(p: argparse.ArgumentParser, args: argparse.Namespace, argv: list[str]
     from .admin.server import DEFAULT_LOG_DIR, build, parse_columns, serve
     from .admin.sources import write_sample_csv
 
-    given = argv if argv is not None else __import__("sys").argv[1:]
+    given = argv if argv is not None else sys.argv[1:]
     cfg = Config()
     if args.realistic:
         cfg = learn_from_normal(realistic(cfg))

@@ -1,8 +1,10 @@
 # Fault or Attack
 
-A detector for oil and gas storage tanks that tells a **broken part** from a **cyberattack**, and explains how it decided.
+An offline console for investigating pump and tank alarms. It lines up commands, sensor readings and network events so a reviewer can see what changed first, weigh equipment faults against possible interference and choose the next check.
 
 Built for Hibiscus LEAP 2026 (Downstream Oil & Gas Safety, ICT Cybersecurity), Brunei.
+
+**Open the console on Windows** with [Open offline review.cmd](Open%20offline%20review.cmd) and Python 3.10 or newer. It starts a local server, opens three simulated pump recordings in the browser and keeps the session in memory. To follow one alarm, choose **Open CSV → Try a sample → Check recording → Open review**. See the [review guide](docs/Software%20prototype%20improvements.md) for saving a case and interpreting the results.
 
 The ESP32 bench reads the ultrasonic sensor, water probe and magnetic contact. See the [bench wiring and test notes](hardware/README.md).
 
@@ -18,9 +20,11 @@ That is a guide for the checks, not proof of intent. Equipment failures can be a
 
 A leak loses water at a steady rate, an ageing sensor drifts slowly, a dead pump stops. An attacker who wants to cause damage without being seen has to forge readings, and forged readings leave marks: numbers that repeat exactly, a level that falls while the pump is running, a pump that starts by itself, or commands from a computer that is not the controller.
 
-The detector checks every reading against the tank's physics and the network, then says **FAULT** (send a technician) or **ATTACK** (call the cybersecurity team and, in Brunei, report it to BruCERT).
+The detector checks available signals against the tank model. **FAULT** and **ATTACK** suggest lines of investigation. **UNKNOWN** leaves the cause open. Check the evidence and the site's incident procedures before acting.
 
 ## Results
+
+The table and dashboard below describe earlier prototype runs. See the [December review results](docs/Software%20prototype%20improvements.md) for the revised response checks and [HAI report](reports/hai-review.html) for the duration of testbed alarms.
 
 | Test | Result |
 |---|---|

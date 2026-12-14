@@ -1,0 +1,67 @@
+Fault or Attack
+Offline review for pump and tank recordings
+Hibiscus LEAP 2026 | Windows x64
+
+Open a review
+
+1. Extract the whole ZIP to a folder. Keep Start review.exe beside _internal.
+2. Double-click Start review.exe. A terminal opens and prints a local link.
+   Keep it open while you work. If your browser stays closed, copy the link
+   into the address bar on the same PC.
+3. Use one console window per session. Each launch starts with fresh copies
+   of the simulated North Quay recordings. Nothing connects to equipment.
+
+Try a pump alarm
+
+Open CSV > Try a sample > Check recording > Open review.
+
+The alarm came in at second 21. Select seconds 17 and 18 to see where
+the command and motor feedback disagree. The feedback took two seconds
+to arrive. The signals agree by the time of the alarm. Without an
+independent flow reading, the recording cannot confirm the motor state.
+
+Find time accepts 09:41:36 for this sample. It opens a separate review
+point. Use Field notes to record what you checked. Choose Handoff to
+save a readable HTML file or print a PDF.
+
+Use your own export
+
+Only use records you have permission to review. Work from a copy with
+sensitive details removed. Choose Open CSV > Choose CSV. Use a UTF-8
+comma-separated file for one piece of equipment, one row per second,
+up to 14,400 rows and 4 MiB. Use a continuous tick or a timestamp such
+as 2026-12-10T09:41:20+08:00. The Recordings folder contains examples.
+
+Check the units, equipment tag, ignored columns and gaps. A blank value
+means unavailable. Evidence only works without a level sensor. Use the
+on/off pump detector only with a level reading in percent and verified
+equipment settings. Example settings belong to the simulations.
+
+Save before closing
+
+Save for later > Save progress keeps submitted notes, decisions and review
+points for the selected equipment. Save each pump separately. Keep this
+plain-text JSON file with the original CSV. To resume, select that exact
+CSV under Open CSV, then Use profile or resume and select the progress file.
+Verify imported decisions with the previous reviewer. The file has no
+digital signature. Drafts are excluded.
+
+Save equipment profile keeps column names and settings for a later export.
+Case JSON and Readings CSV cover one window. They cannot resume a session.
+The browser remembers the operator name. Clear it on a shared PC.
+
+Return to the terminal and press Ctrl+C to stop. The review server clears
+all temporary work when it exits. Your original CSV and downloads remain.
+
+What the results mean
+
+Testbed results opens a separate analysis of two HAI 22.04 recordings.
+The test uses valve checks. HAI lacks equipment fault labels. It cannot
+establish fault-versus-attack accuracy or a time saving for operators.
+
+This prototype supports historical review. Follow the site's procedures
+for incident handling. The console has no equipment controls.
+
+The Licences folder covers the software and data sources. The HAI chart
+windows and labels are adapted from NSR/ETRI's HAI 22.04 dataset and
+shared under CC BY-SA 4.0. The kit contains no raw HAI input files.

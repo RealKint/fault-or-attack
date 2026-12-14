@@ -1,0 +1,45 @@
+{
+  "site": "North Quay · Simulation",
+  "equipment": [
+    {
+      "tag": "P-101",
+      "name": "Transfer pump",
+      "recording": "p-101.csv",
+      "settings": {
+        "pump_flow": 4,
+        "demand": 2,
+        "sensor_noise": 0.3,
+        "normal_packets": 10,
+        "low_alarm": 15,
+        "high_alarm": 85
+      }
+    },
+    {
+      "tag": "P-202",
+      "name": "Service water",
+      "recording": "p-202.csv",
+      "columns": {"sensor": "LT_202"},
+      "settings": {
+        "pump_flow": 3,
+        "demand": 1.5,
+        "sensor_noise": 0.2,
+        "normal_packets": 16,
+        "low_alarm": 20,
+        "high_alarm": 80
+      }
+    },
+    {
+      "tag": "P-303",
+      "name": "Storage inlet",
+      "recording": "p-303.csv",
+      "settings": {
+        "pump_flow": 4,
+        "demand": 2,
+        "sensor_noise": 0.3,
+        "normal_packets": 12,
+        "low_alarm": 15,
+        "high_alarm": 85
+      }
+    }
+  ]
+}

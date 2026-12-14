@@ -21,6 +21,11 @@ from ..detector import Verdict
 # Most urgent first. The console's headline shows the most urgent incident the detector still sees.
 SEVERITY = {"ATTACK": 5, "PHYSICAL": 4, "FAULT": 3, "UNKNOWN": 2, "IT": 1}
 
+# These describe the quality of the inputs. Another finding can coexist with either.
+FEEDBACK_WARNING = "Check motor feedback timing"
+INPUT_WARNINGS = {"Monitoring incomplete", FEEDBACK_WARNING}
+PUMP_FINDINGS = {("FAULT", "Pump failure"), ("ATTACK", "Unauthorised pump control")}
+
 # Which part of docs/Brunei OT Incident Playbook.md each answer leads to (the table in the README).
 PLAYBOOK = {
     "FAULT": "Section 1: maintenance as normal",
@@ -64,6 +69,8 @@ class Incident:
     also_seen: list[str] = field(default_factory=list)   # other culprits the detector named for the same problem
     history: list[dict] = field(default_factory=list)
 
+    review_id: str | None = None
+
     @property
     def severity(self) -> int:
         return SEVERITY.get(self.label, 0)
@@ -73,22 +80,38 @@ class IncidentLog:
     def __init__(self, log_dir: Path | None = None, clear_after: int = 30):
         self.clear_after = clear_after
         self.items: list[Incident] = []
+        self.matches: list[tuple[Incident, Verdict, bool]] = []
         self.next_id = 1
         self.run = 0                    # current plant run; only its incidents can take new verdicts
         self.version = 0               # bumps on every change, so the page knows when to redraw the list
         self.lock = threading.RLock()
         self.log_path = None
+        self.audit_scope = {}
         if log_dir is not None:
             log_dir.mkdir(parents=True, exist_ok=True)
             self.log_path = log_dir / f"incidents-{datetime.now():%Y%m%d-%H%M%S}.jsonl"
 
     # --- audit log -----------------------------------------------------------
+    def scope_recording(self, profile: dict, session: str) -> None:
+        """Identify each event even if different sites reuse the same equipment tag."""
+        if self.log_path is None:
+            return
+        self.log_path = self.log_path.with_name(f"{self.log_path.stem}-{session}.jsonl")
+        self.audit_scope = dict(site=profile["site"], equipment_tag=profile["tag"],
+                                recording_sha256=profile["recording_sha256"], session=session)
+
     def _audit(self, event: str, inc: Incident, **extra) -> None:
+        self._write_event(dict(time=now(), event=event, incident=inc.id, label=inc.label,
+                               culprit=inc.culprit, **extra))
+
+    def review_observation(self, review_id: str, entry: dict) -> None:
+        self._write_event(dict(event="review_observation", incident=None, review_id=review_id, **entry))
+
+    def _write_event(self, record: dict) -> None:
         self.version += 1
         if self.log_path is None:
             return
-        line = {"time": now(), "event": event, "incident": inc.id, "label": inc.label, "culprit": inc.culprit,
-                **extra}
+        line = {**self.audit_scope, **record}
         try:
             with open(self.log_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(line) + "\n")
@@ -103,15 +126,29 @@ class IncidentLog:
         """Feed one second's verdict. Returns incidents opened this second (for the page's alarm sound)."""
         opened = []
         with self.lock:
+            self.matches = []
             if verdict is not None:
                 for v, secondary in ((verdict, False), (verdict.also, True)):
                     if v is None:
                         continue
-                    inc = self._match(v)
+                    # Only a direct escalation links a timing warning to a pump finding.
+                    # The pump case may already exist, but a different FAULT cannot explain it.
+                    timing = None
+                    if not secondary and (v.label, v.culprit) in PUMP_FINDINGS:
+                        timing = next((i for i in reversed(self.items) if i.run == self.run and i.active
+                                       and i.status != "resolved" and i.last_tick == tick - 1
+                                       and i.culprit == FEEDBACK_WARNING), None)
+                    inc = self._match(v, exact_only=timing is not None)
+                    begins = inc is None or not inc.active
                     if inc is None:
-                        opened.append(self._open(v, tick, secondary))
+                        inc = self._open(v, tick, secondary)
+                        opened.append(inc)
                     else:
                         self._update(inc, v, tick)
+                    if timing is not None and inc.status != "resolved":
+                        timing.active = False  # a fresh mismatch needs its own review
+                        self._supersede(timing, inc)
+                    self.matches.append((inc, v, begins))
             for inc in self.items:
                 if inc.active and tick - inc.last_tick > self.clear_after:
                     inc.active = False
@@ -122,7 +159,7 @@ class IncidentLog:
                         self.version += 1
         return opened
 
-    def _match(self, v: Verdict) -> Incident | None:
+    def _match(self, v: Verdict, *, exact_only: bool = False) -> Incident | None:
         """The incident this verdict belongs to. A resolved incident the detector has not stopped seeing still
         counts, so closing an incident does not make a new one pop up the very next second; once the detector has
         been quiet on it for clear_after seconds, a recurrence opens a new incident. Incidents from before a plant
@@ -131,18 +168,27 @@ class IncidentLog:
         for inc in reversed(current):
             if inc.label == v.label and inc.culprit == v.culprit and (inc.status != "resolved" or inc.active):
                 return inc
-        live = [i for i in current if i.status != "resolved" and i.active and not i.secondary]
+        # Input warnings can only repeat by exact match, in either order.
+        if exact_only or (v.label == "UNKNOWN" and v.culprit in INPUT_WARNINGS):
+            return None
+        live = [i for i in current if i.status != "resolved" and i.active and not i.secondary
+                and i.culprit not in INPUT_WARNINGS]
         # One problem, one incident: while an incident is open and still seen, the detector's other names for the
         # same answer (an attack first called "false data injection", then "disguised attack") join it.
         same = [i for i in live if i.label == v.label]
         if same:
             return same[-1]
-        # An early warning (UNKNOWN) while a firm answer is already open is part of that incident.
+        # Fold a general early warning into the active firm finding.
         if v.label == "UNKNOWN":
             firm = [i for i in live if i.label != "UNKNOWN"]
             if firm:
                 return max(firm, key=lambda i: i.severity)
         return None
+
+    def _supersede(self, warning: Incident, inc: Incident) -> None:
+        warning.status, warning.outcome = "resolved", f"Explained by #{inc.id}"
+        self._note(warning, "detector", f"Closed: explained by #{inc.id} {inc.label} - {inc.culprit}")
+        self._audit("superseded", warning, by=inc.id)
 
     def _open(self, v: Verdict, tick: int, secondary: bool) -> Incident:
         inc = Incident(id=self.next_id, label=v.label, culprit=v.culprit, reason=v.reason, mitre=v.mitre,
@@ -152,7 +198,7 @@ class IncidentLog:
         self.next_id += 1
         self._note(inc, "detector", f"Opened: {v.label} - {v.culprit}" + (" (second finding)" if secondary else ""),
                    v.reason)
-        # A firm answer explains the early warnings (UNKNOWN) still open, so they are closed into it. A more serious
+        # A firm answer can supersede general early warnings. A more serious
         # answer is linked from the milder incidents it may explain, e.g. a "leak" FAULT that turns out to be a
         # disguised attack; those stay open for the operator to close.
         if not secondary and v.label != "UNKNOWN":
@@ -160,9 +206,8 @@ class IncidentLog:
                 if other.status == "resolved" or not other.active:
                     continue
                 if other.label == "UNKNOWN":
-                    other.status, other.outcome = "resolved", f"Explained by #{inc.id}"
-                    self._note(other, "detector", f"Closed: explained by #{inc.id} {inc.label} - {inc.culprit}")
-                    self._audit("superseded", other, by=inc.id)
+                    if other.culprit not in INPUT_WARNINGS:
+                        self._supersede(other, inc)
                 elif other.severity < inc.severity:
                     self._note(other, "detector", f"Now also: #{inc.id} {inc.label} - {inc.culprit}")
         self.items.append(inc)
@@ -202,6 +247,7 @@ class IncidentLog:
         open for the operator to close."""
         with self.lock:
             self.run += 1
+            self.matches.clear()
             for inc in self.items:
                 if inc.active:
                     inc.active = False
@@ -255,7 +301,7 @@ class IncidentLog:
     def tag_drill(self, since_tick: int, text: str) -> None:
         with self.lock:
             for inc in self.items:
-                if inc.last_tick >= since_tick and not inc.drill:
+                if inc.run == self.run and inc.last_tick >= since_tick and not inc.drill:
                     inc.drill = text
             self.version += 1
 
@@ -282,15 +328,25 @@ class IncidentLog:
                     "new": sum(i.status == "new" for i in self.items),
                     "total": len(self.items)}
 
-    def to_csv(self) -> str:
+    def to_csv(self, profile: dict | None = None) -> str:
+        def cell(value):
+            if isinstance(value, str) and (value.startswith(("\t","\r","\n")) or
+                                           value.lstrip().startswith(("=", "+", "-", "@"))):
+                return "'" + value
+            return value
+
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(["id", "answer", "culprit", "confidence", "evidence", "opened", "first_second", "last_second",
+        fields = ["site", "equipment_tag", "recording_sha256"] if profile else []
+        scope = [profile["site"], profile["tag"], profile["recording_sha256"]] if profile else []
+        w.writerow(fields + ["id", "answer", "culprit", "confidence", "evidence", "opened", "first_second", "last_second",
                     "seconds_seen", "status", "owner", "outcome", "mitre", "drill", "reason", "history"])
         with self.lock:
             for i in self.items:
                 hist = " | ".join(f"{h['time']} {h['who']}: {h['what']}" + (f" ({h['note']})" if h['note'] else "")
                                   for h in i.history)
-                w.writerow([i.id, i.label, i.culprit, i.confidence, " | ".join(i.evidence), i.opened,i.first_tick, i.last_tick, i.seconds_seen, i.status,
-                            i.owner, i.outcome, i.mitre, i.drill, i.reason, hist])
+                row = [i.id, i.label, i.culprit, i.confidence, " | ".join(i.evidence), i.opened,
+                       i.first_tick, i.last_tick, i.seconds_seen, i.status, i.owner, i.outcome,
+                       i.mitre, i.drill, i.reason, hist]
+                w.writerow(map(cell, scope + row))
         return buf.getvalue()

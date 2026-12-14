@@ -135,7 +135,7 @@ class EngineTests(unittest.TestCase):
         from fault_or_attack.config import realistic
         from fault_or_attack.learning import learn_from_normal
         promised = {"fault": {"FAULT": {"Low", "Medium"}}, "attack": {"ATTACK": {"Low", "High"}},
-                    "tricky": {"ATTACK": {"High"}}}
+                    "tricky": {"ATTACK": {"Low", "Medium"}}}
         for plant, cfg in (("simple", Config()), ("realistic", learn_from_normal(realistic(Config())))):
             engine = build(cfg)
             for demo in DEMOS + DEMOS:
@@ -147,6 +147,16 @@ class EngineTests(unittest.TestCase):
                         head = engine.state()["headline"]
                         if head and head["label"] != "UNKNOWN":
                             shown.setdefault(head["label"], set()).add(head["confidence"])
+                    if demo.id == "tricky":
+                        self.assertNotIn("High", shown["ATTACK"])
+                        # A later sample can be inconclusive. Verify the actual alarm's explanation.
+                        cases = [r for r in engine.review_index() if r["run"] == engine.log.run
+                                 and r["label"] == "ATTACK"]
+                        self.assertTrue(cases)
+                        for case in cases:
+                            assessment = engine.review(case["id"])["assessment"]
+                            self.assertEqual(assessment["basis"], "contextual_suspicion")
+                            self.assertTrue(assessment["alternatives"])
                     self.assertEqual(set(shown), {demo.kind})          # never the wrong answer on screen
                     for label, levels in promised[demo.id].items():
                         self.assertLessEqual(levels, shown[label], f"promised {levels}, showed {shown[label]}")
@@ -236,20 +246,17 @@ class CsvTests(unittest.TestCase):
 
 
 class ApiTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.engine = build(Config())
+    def setUp(self):
+        self.engine = build(Config())
         for _ in range(60):
-            cls.engine.step()
-        cls.engine.log.observe(Verdict(60, "ATTACK", "Command injection", "foreign write"), 60)
-        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(cls.engine, "pw"))
-        cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
-        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+            self.engine.step()
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.engine, "pw"))
+        self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.httpd.shutdown()
-        cls.httpd.server_close()
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
 
     def call(self, path, body=None, password="pw"):
         req = urllib.request.Request(self.base + path, data=None if body is None else json.dumps(body).encode(),
@@ -274,6 +281,7 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn("level", state["plant"])           # only what a control room can see (plus lab truth)
 
     def test_operator_actions(self):
+        self.engine.log.observe(Verdict(60, "ATTACK", "Command injection", "foreign write"), 60)
         with self.assertRaises(urllib.error.HTTPError) as e:
             self.call("/api/incidents/1/ack", {"who": ""})
         self.assertEqual(e.exception.code, 400)

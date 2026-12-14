@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><title>Testbed results · Interaction preview</title><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 "Segoe UI",sans-serif;color:#183450;background:#eef3f7}
+header{background:#0c304e;color:white;padding:13px 4%;font-size:16px}header span{color:#afd1ec}
+main{max-width:1120px;margin:auto;padding:20px}h1{font-size:23px}h2{font-size:17px}
+button{font:inherit;color:inherit;cursor:pointer}table,section{background:white;border:1px solid #bcccd9}table{width:100%;border-collapse:collapse}
+td,th{padding:10px;text-align:left;border-bottom:1px solid #cbd7e1}tr[data-mode]{cursor:pointer}
+.on{background:#e4f3ff;box-shadow:inset 3px 0 #0766a2}
+.flex{display:grid;grid-template-columns:275px minmax(0,1fr);gap:15px;margin-top:16px}
+section{padding:14px}nav button{display:block;width:100%;border:1px solid #cbd7e1;text-align:left;background:white;padding:12px}
+p{margin:8px 0}.note{color:#486378}img{width:100%}@media(max-width:690px){.flex{grid-template-columns:1fr}.scroll{overflow:auto}}
+</style></head><body><header><b>Fault or Attack</b> <span>/ Testbed results · Prototype</span></header>
+<main><h1>Return water tank · HAI 22.04</h1>
+<p>Two labelled files. HAI has no equipment fault labels. This test measures whether a tank check flagged a change.</p>
+<div class="scroll"><table><thead><tr><th>Scoring policy</th><th>Tank events</th><th>All events</th><th>False starts</th><th>Time flagged outside events and recovery</th></tr></thead>
+<tbody>
+<tr class="on" data-mode="0"><td><button>Original checks</button></td><td>7 / 8</td><td>7 / 24</td><td>4</td><td>11,486 s · 7.6%</td></tr>
+<tr data-mode="1"><td><button>Setpoint as context</button></td><td>7 / 8</td><td>7 / 24</td><td>5</td><td>900 s · 0.6%</td></tr></tbody></table></div>
+<p class="note">We tried the second policy after reviewing the original results. Both rows use the same test files.</p>
+<div class="flex"><nav><button class="on">A102 · Flag after 4 s</button><button>A202 · Missed tank event</button><button>First false alarm</button></nav>
+<section><span id="stamp" class="note"></span><h2 id="label"></h2><p id="reason"></p><p class="note">Choose another case or scoring policy to compare.</p></section></div>
+<p class="note">Selected examples derived from <a href="https://github.com/icsdataset/hai">HAI 22.04, NSR/ETRI</a>. Event summaries adapted under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+<script>
+const cases=[["10 Jul 2021 · 07:19:12","A102 · Level valve command","The level controller and valve tracking checks flagged a change in this interval."],["13 Jul 2021 · 17:21:03","A202 · Outflow valve command","No check flagged this labelled event or the next 60 seconds."],["10 Jul 2021 · 08:11:16","False alarm · No active label","The checks flagged 10,599 seconds over an episode of 10,655 seconds."]];
+let mode=0,selected=0;
+function draw(){let [stamp,label,reason]=cases[selected];if(selected===2&&mode)reason="The checks flagged 9 seconds over an episode of 36 seconds. A later flag starts another episode.";for(let [k,v] of Object.entries({stamp,label,reason}))document.getElementById(k).textContent=v;
+document.querySelectorAll('tr[data-mode]').forEach((r,i)=>r.classList.toggle('on',i===mode));document.querySelectorAll('nav button').forEach((r,i)=>r.classList.toggle('on',i===selected))}
+document.querySelectorAll('tr[data-mode]').forEach((r,i)=>r.onclick=()=>{mode=i;draw()});document.querySelectorAll('nav button').forEach((r,i)=>r.onclick=()=>{selected=i;draw()});draw()
+</script></main></body></html>

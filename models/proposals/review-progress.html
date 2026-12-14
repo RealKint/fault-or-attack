@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><title>Profile and progress · Preview</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../../fault_or_attack/admin/console.css">
+<style>main{margin:44px auto;max-width:750px}section{margin-top:16px}dialog{width:min(510px,96vw)}dialog button{justify-self:start}.warn{background:#fff4dd;padding:10px}</style></head>
+<body><header><strong>Fault or Attack</strong><span>Workshop · Simulation</span></header>
+<main><div class="status"><div><div class="tag">P-204 · Source alarm · 21 s</div><h1>Motor status mismatch</h1></div><button id="open" class="right">Save progress</button></div>
+<section class="panel"><div class="cap"><h2>Open CSV · Columns</h2></div><div class="form">
+<p class="sub">simulated-trip.csv · Preview with example data</p><div class="row"><button id="setup">Use profile or resume…</button><span class="sub">Use the original CSV to resume.</span></div>
+<div id="choice">Match the signals in your CSV.</div></div></section>
+<dialog><div class="cap"><h2>P-204 · Save for later</h2><button id="close">Close</button></div><div class="form">
+<p>Use the equipment profile to match the same columns in another export. It contains no readings or notes.</p>
+<button data-file="profile">Save profile ↓</button><p>Save notes, review points and incident decisions for this recording. Keep the original CSV to reopen your work.</p>
+<p class="warn">Progress contains operator names and notes in plain text. Keep it with the recording.</p><button class="primary" data-file="progress">Save progress ↓</button></div></dialog></main>
+<script>
+let file="progress";const el=id=>document.getElementById(id),dialog=document.querySelector("dialog");
+el("open").onclick=()=>dialog.showModal();el("close").onclick=()=>dialog.close();
+document.querySelectorAll("[data-file]").forEach(b=>b.onclick=()=>{file=b.dataset.file;dialog.close();el("choice").textContent="Preview · P-204 "+file+" selected. Use the button above to apply it."});
+el("setup").onclick=()=>{el("choice").textContent=file==="profile"?"P-204 profile applied · 12 matched · 0 ignored · Evidence only":"Original CSV matches · 1 observation · Review operator names and notes before relying on them."};
+dialog.showModal();
+</script></body></html>

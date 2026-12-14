@@ -25,17 +25,14 @@ class Demo:
 
 DEMOS: tuple[Demo, ...] = (
     Demo("fault", "Equipment fault", "leak", "FAULT",
-         "A pipe starts leaking. Worn equipment: nobody is to blame.",
-         "FAULT, Low confidence at first, then Medium as the leak holds steady. Only the physics checks "
-         "see it, and nothing happens on the network. Send a technician."),
-    Demo("attack", "Cyberattack", "command", "ATTACK",
-         "A computer that is not the controller sends its own commands and forces the pump on.",
-         "ATTACK at once. It reaches High confidence when two kinds of evidence agree: the network log shows writes "
-         "from an unknown host, and the pump runs with no command from the controller. Call the incident team."),
-    Demo("tricky", "Looks like a fault, is an attack", "stealth", "ATTACK",
-         "An attacker shifts the level reading slowly, exactly the way an ageing sensor drifts.",
-         "On physics alone this is 'sensor drift'. The console says ATTACK, High confidence: the 'drift' began "
-         "right after a never-seen-before device joined the control network. Worn parts do not bring laptops."),
+         "A pipe leaks while the pump cycles.",
+         "Compare the level loss with the reported outflow. Check the readings independently."),
+    Demo("attack", "Outside write", "command", "ATTACK",
+         "A second computer sends commands to the pump.",
+         "Compare the first outside write with the motor response. Timing alone cannot identify the sender."),
+    Demo("tricky", "Sensor drift", "stealth", "ATTACK",
+         "A reading drifts after a new device appears.",
+         "Device timing raises suspicion. Legitimate maintenance and an unrelated sensor fault also fit."),
 )
 
 BY_ID = {d.id: d for d in DEMOS}

@@ -1,4 +1,45 @@
-# Software work before the hardware arrives
+# Fault or Attack software prototype
+
+## Offline review · 15 December 2026
+
+On Windows, double-click **Open offline review.cmd** in the repository with Python 3.10 or newer installed. The launcher opens the local console in your browser and keeps the review in memory. The packaged edition includes Python. Extract the whole ZIP and run **Start review.exe**. Both editions start with simulated equipment and have no connection to a plant.
+
+Choose **Open CSV → Try a sample → Check recording → Open review**. P-204 reports an alarm at second 21. Select seconds 17 and 18. The command is off while the motor feedback still says running. That feedback arrived two seconds late. The signals agree again at the alarm, and there is no independent flow reading to confirm what the motor did.
+
+For a single pump, open a UTF-8 CSV with one row per second and a continuous tick or timestamp. The limit is 14,400 rows and 4 MiB. Choose **Evidence only** if the equipment settings are unknown. For several pumps, [the sample site](../data/demo-site/site.json) shows how each tag gets its own file, units and settings. Verify the settings before using the on/off detector.
+
+Use **Find time** to inspect a specific reading and **Field notes** to record a check. **Handoff** creates a readable copy. Before closing, use **Save for later → Save progress** for each pump. Keep the original CSV with the downloaded JSON. To resume, open the same CSV and select **Use profile or resume**. Only submitted notes are saved. Progress files contain names and decisions in plain text and have no signature.
+
+### What the tests show
+
+The simulated valve check now distinguishes an unexpectedly large fall from a missing fall. A weak valve correlation must also persist after excluding frozen readings and the first catch-up step. Each comparison below uses 12 scenarios, three durations and two backup sensor settings. A correct call means the first firm diagnosis at or after onset matched the fault or attack category. An unresolved case counts as a miss.
+
+| Simulation seeds | Correct before | Correct after | Faults called attacks, before → after | Attacks called faults, before → after |
+|---|---:|---:|---:|---:|
+| 1–20 | 1,348 / 1,440 | 1,355 / 1,440 | 13 → 0 | 2 → 2 |
+| 101–120 | 1,347 / 1,440 | 1,352 / 1,440 | 7 → 0 | 2 → 2 |
+
+One simulated attack in the first set changed from a correct call to unresolved. These runs measure the simulator only.
+
+The [offline HAI report](../reports/hai-review.html) uses separate valve checks. Across two test days, alarms began during 7 of 8 labelled tank attacks and 7 of 24 attacks overall. Four false alarm episodes accounted for a much larger time burden than the count suggests. The checks were active for 11,486 of 151,034 seconds outside labelled attacks and recovery windows. The alternative policy was explored after seeing the data. HAI lacks labelled equipment faults. Site accuracy and any time saved by operators still need independent trials.
+
+## Investigating an alarm · 12 December 2026
+
+The main console opens on the plant monitor. The header tracks the latest sample even as you investigate an earlier incident. A paused or finished feed shows the last reading as historical. A disconnected browser can still inspect its loaded copy. Closing an incident leaves a continuing detector finding visible.
+
+Open **Training lab** and choose **Outside write**. After the lead-in, select **Review evidence**. The left queue includes detector cases and alarms from a recording. Each row opens a fixed snapshot. The chart, time slider, event list and sample table all select the same second. On a fresh run the first new device and outside write share second 16. Neither the order nor the sender follows from that tie. Compare the command and motor feedback at second 18. Use **Refresh** if the window is still collecting.
+
+Open **All signals and timing** for the raw readings and supporting checks. A dash indicates an unavailable value. The work-order flag cannot identify an authorised job. The bypass flag refers specifically to the overfill trip. An operator note records its author, entry time and the selected observation when typing began. A source alarm alone has no incident to acknowledge or close.
+
+**Case JSON** includes the snapshot, the assessment and any saved case history. **Readings CSV** contains the samples from that same revision. The operator menu keeps the shift CSV and version 1 monitor report separate. The server retains the latest 200 review windows in memory, with up to 120 seconds before and 60 seconds after an event. A restart clears them. Export any case you need to keep.
+
+A CSV covers one asset at one-second intervals. Optional metadata includes `equipment_tag`, `alarm_code`, `source_alarm` and `alarm_state` (active or clear). A repeated alarm stays in one episode until a recorded clear. A blank state cannot establish clearance. Feedback age requires `feedback_measured_ms`, `feedback_received_ms` and an explicitly true `feedback_clock_shared`. A source tick alone gives no age.
+
+For recorded on/off pump commands, the detector compares a mismatch against the previous three commands. It holds the cause open if the timing is ambiguous. When timing is unclear, a sustained start request with stopped feedback requires four supported samples and falling tank level before the pilot raises the pump fault. A separate write remains visible even without motor feedback. The delay range is a test assumption. No timestamp correction is applied.
+
+In 20 healthy recordings at each of one and two seconds of motor delay, no run raised a fault or attack. All 20 delayed simulated pump faults surfaced at console seconds 34–46 after onset at 31. The four-sample check costs two seconds compared with the previous clean replay. The outside write surfaced at second 31 in all 20 runs under each of three feedback conditions (intact, delayed or missing). An unresolved result counts separately from a correct diagnosis. These checks cover controlled recordings only. No operator speed comparison or site validation has taken place.
+
+## Earlier prototype work · 2 December 2026
 
 The useful next step is to make the detector's evidence inspectable and test the proposed rig without buying parts. This change adds input-availability checks, an evidence report and a two-tank planning model. It uses Python's standard library and runs offline.
 
@@ -70,7 +111,7 @@ This includes the original simulator comparisons, command snapshots, console API
 
 The existing `models/tank-rig-3d.html` is still a construction illustration with scripted verdicts. Its display has not been connected to the new export. It still needs internet for its external 3D libraries. The new Python model and JSON export run offline.
 
-The current console layout is unchanged. The new assessment is available through its API and case report. [The detailed console sample](../models/proposals/console-evidence-sample.html) is preserved as a promising design candidate for refinement. It has not been applied to the production screen. Some current network labels still display "none" when the input is missing; the UNKNOWN message and JSON report identify the unavailable fields.
+The [earlier evidence sample](../models/proposals/console-evidence-sample.html) records the December 2 design. The December 12 console supersedes that sample.
 
 These changes improve software evidence. They do not establish performance on real equipment, general accuracy against adaptive attackers, or whether a particular site can continue operating safely. Hardware calibration and independent operator review are later work.
 

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tank level comparison</title>
+<style>
+*{box-sizing:border-box}body{background:#192128;color:#eef3f6;font:17px/1.5 system-ui;margin:5vw auto;padding:1rem;max-width:720px}h1{font-size:1.8rem}button{font:inherit;padding:.4em .8em;cursor:pointer}main{display:flex;align-items:center;gap:2rem;flex-wrap:wrap}.tank{width:130px;height:160px;border:3px solid #aac2cb;background:repeating-linear-gradient(to top,transparent 0 15px,#8198a2 15px 16px);display:flex;align-items:end}.water{width:100%;background:#3284a8aa;height:50%}dt{color:#b4c9d0}dd{margin:0 0 .8em;font:bold 1.5rem monospace}figcaption{margin-top:.4em}button:focus-visible{outline:3px solid orange}</style>
+<h1>Main tank level</h1><p>Scripted preview · Compare a leak with a wrong console reading.</p>
+<main><figure><div class="tank"><div class="water" id="water"></div></div><figcaption>Tank scale · <output id="scale">50%</output></figcaption></figure>
+<dl><dt>Level sensor → ESP32 → detector</dt><dd id="sensor">50%</dd><dt>Operator console</dt><dd id="screen">50%</dd></dl></main>
+<button data-case="normal">Reset</button> <button data-case="leak">Show leak</button> <button data-case="display">Show wrong display</button>
+<p id="result" aria-live="polite">The tank and both readings agree.</p>
+<script>
+const cases = {
+ normal:[50,50,"The tank and both readings agree."],
+ leak:[35,35,"Water has fallen. Both readings follow it. Level alone cannot identify the cause."],
+ display:[50,90,"The detector still sees a steady tank. The operator can see the mismatch. Its cause is unknown."]
+};
+function showCase(name) {
+ const [actual,display,message]=cases[name];
+ document.querySelector("#water").style.height=actual+"%";
+ for(const id of ["scale","sensor"]) document.getElementById(id).textContent=actual+"%";
+ document.querySelector("#screen").textContent=display+"%";
+ document.querySelector("#result").textContent=message;
+}
+document.querySelectorAll("button").forEach(button=>button.onclick=()=>showCase(button.dataset.case));
+</script></html>

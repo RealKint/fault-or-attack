@@ -83,6 +83,20 @@ class Record:
     observed_fields: frozenset[str] | None = None  # CSV: inputs actually observed this second; None = simulator
     seal_cmd: bool | None = None   # proposed rig: controller's seal-open command
     seal_open: bool | None = None  # proposed rig: independent reed-switch feedback
+    equipment_tag: str | None = None
+    alarm_code: str | None = None
+    source_alarm: str | None = None
+    alarm_state: str | None = None
+    feedback_measured_ms: int | None = None
+    feedback_received_ms: int | None = None
+    feedback_clock_shared: bool | None = None
+    timestamp: str | None = None  # source row clock, distinct from the two motor feedback times
+
+    @property
+    def feedback_age_ms(self) -> int | None:
+        if self.feedback_clock_shared and self.feedback_measured_ms is not None and self.feedback_received_ms is not None:
+            return self.feedback_received_ms - self.feedback_measured_ms
+        return None
 
 
 def screen_alarm(trusted: float, power_ok: bool, mismatch: bool, a_lost: bool, backup: bool,

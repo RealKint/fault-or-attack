@@ -38,6 +38,8 @@ Usage:
 from __future__ import annotations
 
 import csv
+from datetime import datetime
+import math
 from dataclasses import dataclass, field
 from statistics import mean, pstdev
 
@@ -107,7 +109,7 @@ class HaiDataError(ValueError):
     """A HAI file that cannot be used, with a message that says what is wrong and how to fix it."""
 
 
-def hai_load(path: str) -> tuple[dict[str, list[float]], list[int], list[str]]:
+def hai_load(path: str, *, require_label: bool = False) -> tuple[dict[str, list[float]], list[int], list[str]]:
     with open(path, newline="") as f:
         reader = csv.reader(f)
         head = next(reader, None)
@@ -119,6 +121,10 @@ def hai_load(path: str) -> tuple[dict[str, list[float]], list[int], list[str]]:
             raise HaiDataError(f"{path} is not a HAI 22.04 file: it has no column {', '.join(missing[:3])}"
                                f"{' and more' if len(missing) > 3 else ''}. Download HAI 22.04 from "
                                "https://github.com/icsdataset/hai (other versions use different columns).")
+        if len(idx) != len(head):
+            raise HaiDataError(f"{path}: duplicate column name")
+        if require_label and "Attack" not in idx:
+            raise HaiDataError(f"{path}: test scoring requires an Attack label column")
         cols = {t: [] for t in HAI_TAGS}
         label, stamp = [], []
         for line, row in enumerate(reader, start=2):
@@ -126,8 +132,14 @@ def hai_load(path: str) -> tuple[dict[str, list[float]], list[int], list[str]]:
                 continue                         # blank line (e.g. an extra newline at the end): skip it
             try:
                 for t in HAI_TAGS:
-                    cols[t].append(float(row[idx[t]]))
-                label.append(int(float(row[idx["Attack"]])) if "Attack" in idx else 0)
+                    value = float(row[idx[t]])
+                    if not math.isfinite(value):
+                        raise ValueError()
+                    cols[t].append(value)
+                flag = float(row[idx["Attack"]]) if "Attack" in idx else 0
+                if flag not in (0, 1):
+                    raise ValueError()
+                label.append(int(flag))
             except (ValueError, IndexError):
                 raise HaiDataError(f"{path}, line {line}: a value is missing or not a number. "
                                    "The file may be damaged or only partly downloaded.") from None
@@ -270,30 +282,87 @@ def hai_events(flags: list[bool], merge: int = 0) -> list[tuple[int, int]]:
     return [(a, b) for a, b in ev]
 
 
-def hai_main(train_path: str = "data/hai/train1.csv", test_path: str = "data/hai/test1.csv") -> dict:
-    """Run every real-data check on one HAI test file (thresholds learned from the training file only).
-    Prints the results and also returns them (used by the website exporter)."""
-    print(f"Loading {train_path} (normal only) and {test_path} (normal + attacks)...")
-    train, train_label, _ = hai_load(train_path)
-    test, label, stamp = hai_load(test_path)
-    if any(train_label):
-        print("Warning: the training file contains attack labels; thresholds may be too loose.")
+@dataclass
+class HaiRun:
+    """Signals and per-second alarms behind one report. Labels stay out of hai_decisions."""
+    report: dict
+    stamps: list[str]
+    readings: dict[str, list[float]]
+    alarms: dict[str, list[bool]]
+    thresholds: dict[str, float]
+    busy: list[bool]
 
-    alarms: dict[str, list[bool]] = {}
-    print("\nCalibrating on normal data only:")
+
+def hai_decisions(train, test):
+    """Compute flags from measurements alone, before loading the scoring windows."""
+    thresholds = {}
+    alarms = {}
     for name in HAI_MODEL_CHECKS:
         chk = HaiModelCheck(name)
         chk.fit(train)
+        thresholds[name] = chk.h
         alarms[name] = [c > chk.h for c in hai_cusum(chk.residuals(test))]
-        print(f"  {name:<24} CUSUM alarm threshold {chk.h:8.1f}")
     alarms["never-seen setpoint"] = hai_setpoint_alarms(train, test)
-    # A check that already fires on normal training data cannot be trusted: switch it off.
-    # (HAI values are rounded, so real readings sometimes repeat exactly; the simulator's never do.)
     train_replay = sum(hai_replay_alarms(train))
+    if not train_replay:
+        alarms["exact replay"] = hai_replay_alarms(test)
+    return alarms, thresholds, train_replay
+
+
+def hai_burden(alarms, busy):
+    """An episode's span can include gaps. Count actual seconds with a flag separately."""
+    n = len(busy)
+    if not alarms or any(len(series) != n for series in alarms.values()):
+        raise HaiDataError("Alarm series and scoring intervals must cover the same samples")
+    combined = [any(series[t] for series in alarms.values()) for t in range(n)]
+    episodes = hai_events(combined, HAI_MERGE)
+    false = []
+    for start, end in episodes:
+        if busy[start]:
+            continue
+        checks = {k: sum(values[start:end+1]) for k, values in alarms.items()}
+        false.append(dict(start=start, end=end, span_seconds=end-start+1,
+                          active_seconds=sum(combined[start:end+1]),
+                          normal_active_seconds=sum(combined[t] and not busy[t] for t in range(start, end+1)),
+                          checks={k:v for k,v in checks.items() if v}))
+    # Include tails of earlier alarms that remain active after the recovery period.
+    normal = busy.count(False)
+    active = sum(flag and not excluded for flag,excluded in zip(combined,busy))
+    return dict(normal_seconds=normal, active_seconds=active, active_fraction=active/normal if normal else None,
+                false_episodes=false,
+                outside_by_check={k:sum(flag and not b for flag,b in zip(v,busy)) for k,v in alarms.items()})
+
+
+def _check_clock(stamps, path):
+    previous = None
+    for n, stamp in enumerate(stamps, start=2):
+        try:
+            current = datetime.strptime(stamp, "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            raise HaiDataError(f"{path}, line {n}: expected YYYY-MM-DD HH:MM:SS") from None
+        if previous is not None and (current-previous).total_seconds() != 1:
+            raise HaiDataError(f"{path}, line {n}: HAI scoring requires one sample per second")
+        previous = current
+
+
+def hai_run(train_path: str, test_path: str) -> HaiRun:
+    """Replay a HAI file. Fit on normal training data and score only after flags are fixed."""
+    print(f"Loading {train_path} (normal only) and {test_path} (normal + attacks)...")
+    train, train_label, train_clock = hai_load(train_path)
+    test, label, stamp = hai_load(test_path, require_label=True)
+    _check_clock(train_clock, train_path)
+    _check_clock(stamp, test_path)
+    if any(train_label):
+        raise HaiDataError("The training file contains attack labels. Use a normal training recording.")
+    if len(train_clock) < 32:
+        raise HaiDataError("Training file too short for the HAI checks.")
+    print("\nCalibrating on normal data only:")
+    alarms, thresholds, train_replay = hai_decisions(train, test)
+    for name,h in thresholds.items():
+        print(f"  {name:<24} CUSUM alarm threshold {h:8.1f}")
     if train_replay:
         print(f"  exact replay             SWITCHED OFF: fires on {train_replay} s of normal training data")
     else:
-        alarms["exact replay"] = hai_replay_alarms(test)
         print("  exact replay             on (never fires on normal training data)")
 
     attack_events = hai_events([bool(x) for x in label])
@@ -327,16 +396,17 @@ def hai_main(train_path: str = "data/hai/train1.csv", test_path: str = "data/hai
     for s, e in attack_events:
         for t in range(s, min(len(label), e + HAI_RECOVERY + 1)):
             busy[t] = True
-    normal_hours = sum(not b for b in busy) / 3600
+    burden = hai_burden(alarms, busy)
+    normal_hours = burden["normal_seconds"] / 3600
     print("\nFalse alarms (alarm events starting during normal operation):")
-    total_fa = 0
     for c in alarms:
         fa = [ev for ev in hai_events(alarms[c], HAI_MERGE) if not busy[ev[0]]]
-        total_fa += len(fa)
         print(f"  {c:<24} {len(fa):3d}")
-    combined = [ev for ev in hai_events(any_alarm, HAI_MERGE) if not busy[ev[0]]]
-    print(f"  {'all checks combined':<24} {len(combined):3d}  over {normal_hours:.1f} h "
-          f"= {len(combined) / normal_hours:.2f} per hour")
+    combined = [(ev["start"],ev["end"]) for ev in burden["false_episodes"]]
+    rate = f"{len(combined) / normal_hours:.2f} per hour" if normal_hours else "no normal time to score"
+    print(f"  {'all checks combined':<24} {len(combined):3d}  over {normal_hours:.1f} h = {rate}")
+    print(f"  Time flagged outside attack and recovery windows: {burden['active_seconds']} of "
+          f"{burden['normal_seconds']} seconds.")
 
     print("\nSummary")
     print(f"  Tank attacks detected:   {hit_in}/{n_in}")
@@ -347,8 +417,15 @@ def hai_main(train_path: str = "data/hai/train1.csv", test_path: str = "data/hai
     # Tank level per minute (min / max), for drawing a whole day compactly.
     level = test["P1_LIT01"]
     minutes = [(min(level[i:i + 60]), max(level[i:i + 60])) for i in range(0, len(level), 60)]
-    return {"file": stem, "start": stamp[0], "end": stamp[-1], "seconds": len(label),
+    result = {"burden": burden, "file": stem, "start": stamp[0], "end": stamp[-1], "seconds": len(label),
             "attacks": rows, "alarms": hai_events(any_alarm, HAI_MERGE), "false_alarms": combined,
             "normal_hours": normal_hours, "tank_hit": hit_in, "tank_total": n_in,
             "all_hit": hit_all, "all_total": len(attack_events),
             "level_min": [round(a, 1) for a, _ in minutes], "level_max": [round(b, 1) for _, b in minutes]}
+
+    return HaiRun(result, stamp, test, alarms, thresholds, busy)
+
+
+def hai_main(train_path: str = "data/hai/train1.csv", test_path: str = "data/hai/test1.csv") -> dict:
+    """CLI and website summary. Detailed per-second results are available through hai_run."""
+    return hai_run(train_path, test_path).report
