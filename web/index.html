@@ -1032,7 +1032,7 @@ footer .deep .mark span { background: var(--deep); }
       </div>
       <div class="topo-map">
       <p class="label topo-swipe">Swipe sideways to see the whole map.</p>
-      <div class="scroll"><svg id="topo" viewBox="0 0 1000 1000" role="img" aria-labelledby="topo-t"><title id="topo-t">Topology map: outside and office IT at the top, then the DMZ, the control room, the field network, the plant with its separately wired safety layer, and the people and offline copies used for response and recovery at the bottom. Planned upgrades are numbered.</title></svg></div>
+      <div class="scroll"><svg id="topo" viewBox="0 0 1000 1054" role="img" aria-labelledby="topo-t"><title id="topo-t">Topology map: outside and office IT at the top, then the DMZ, the control room with the DCS, its secure mode and the evidence log, the field network with a decoy PLC, the plant and the tabletop rig with its separately wired safety layer, and the people and offline copies used for response and recovery at the bottom. Planned upgrades are numbered.</title></svg></div>
       <div class="legend topo-legend">
         <span><i class="k box"></i>In the project today</span>
         <span><i class="k box added"></i>Newly added</span>
@@ -2185,14 +2185,14 @@ Reported to the police: not yet`)}</pre>
       // Brunei's Code of Practice for CII v2.0 (2026) and 2026 incident reporting. "CoP" below means that Code.
       1: ["Buncefield replay + API 2350 alarm levels", "Low", "A fuel depot story from the real 2005 UK fire: a stuck gauge and an independent switch that did not work. The tank gets API 2350's three levels (Critical High, High-High, Maximum Working), so the map can show how much of the 15-minute response window is left when the verdict arrives. The detector must call it a fault."],
       2: ["Office IT hit, no plant effect detected", "Low", "Built in the simulator (python \"FAULT OR ATTACK.py\" --it). When office IT reports an incident, the detector watches the plant for a minute: if every plant check passes, no new device joins the control network and nothing foreign writes to the controller, it answers IT: no effect detected in the plant signals; cut the IT-OT link, and the site decides whether to keep running. A new device after the IT alert means the attack may be spreading, and a fault during the incident is treated as an attack until ruled out. The expected response in all 120 test runs. Colonial Pipeline stopped for days because it could not prove its pipeline was safe; Conpet kept oil flowing because it could. Under section 16 of the Cybersecurity Act, an incident on a connected system can still need reporting."],
-      3: ["Data diode + N2 + historian copy + jump host", "Low → medium", "CoP 10.2.1: a plant network may send data out to office IT only one way, and (10.2.2) that flow must be watched. Logs kept 12 months (6.1) and evidence kept before recovery (7.1.1). Vendors and remote users come in through one monitored jump host with multi-factor login: 73% of Dragos incident cases involved stolen VPN or jump-host logins."],
-      4: ["Alarm-suppression attack + check", "Low", "An attacker silences the High-High alarm so the operator never hears it, as in the July 2026 attacks on US water utilities. CoP clause 10.4.3 asks sites to detect alarms suppressed without permission."],
+      3: ["Data diode + N2 + historian copy + jump host", "Low → medium", "CoP 10.2.1: a plant network may send data out to office IT only one way, and (10.2.2) that flow must be watched. Logs kept 12 months (6.1) and evidence kept before recovery (7.1.1). Vendors and remote users come in through one monitored jump host with multi-factor login: 73% of Dragos incident cases involved stolen VPN or jump-host logins. Partly built (12 Dec 2026): the console writes a tamper-evident evidence log, where each line carries a SHA-256 fingerprint of itself and the line before, so a changed or deleted line is found by --verify-log. A printable incident report with the sequence of events comes from the same log. The diode, N2 and jump host are still planned."],
+      4: ["Alarm-suppression attack + check", "Low", "An attacker silences the High-High alarm so the operator never hears it, as in the July 2026 attacks on US water utilities. CoP clause 10.4.3 asks sites to detect alarms suppressed without permission. Built (12 Dec 2026): if anyone but an engineer shelves the level alarm on the DCS, the detector answers ATTACK \"Alarm suppression\" (MITRE ATT&CK for ICS T0878) and the alarm list shows the hidden alarm as SUPPRESSED. Each tank alarm now has a High, Medium or Low priority."],
       5: ["Independent virtual level + 2-out-of-3 vote", "Low → medium", "A third level reading worked out from a HARD-WIRED motor current and the outlet flow, so an attacker who forges every networked signal cannot fool it, and a lying sensor is outvoted instead of argued with."],
-      6: ["Setpoint check + signed program backups", "Low", "Catches an attacker who quietly changes the target level, where every physics check still passes (CoP 10.3.4, 10.3.5). Signed, tested backups of the controller's program let a tampered controller be checked and restored (CoP 10.3.1, 10.3.2; NIST SP 1339)."],
+      6: ["Setpoint check + signed program backups", "Low", "Catches an attacker who quietly changes the target level, where every physics check still passes (CoP 10.3.4, 10.3.5). Signed, tested backups of the controller's program let a tampered controller be checked and restored (CoP 10.3.1, 10.3.2; NIST SP 1339). Partly built (10 Dec 2026): a setpoint written on the DCS by neither the engineer account nor a known workstation counts as an unknown write, so the overfill attack is called \"Command injection\". The signed program backups are still planned."],
       7: ["Status word + controller health + detector heartbeat", "Low", "\"Bad value flagged bad\" points to a fault; \"wrong value flagged good\" points to an attack. Baselines for the controller's cycle time, uptime and stop state (CoP 10.4.4). And an alarm if the detector itself goes quiet."],
       8: ["Safety layer: overfill trip + bypass flag + manual switch", "Medium", "API 2350 Category 3: an independent High-High alarm and an automatic overfill prevention system separate from the control system. CoP 10.2.6: the safety system connects only to authorised field devices. A hard-wired hand-off-auto switch lets operators run the pump by hand when the control network cannot be trusted, as Colonial did with some lines."],
       9: ["Actuator response-time check", "Low → medium", "Learn how long the valve and pump normally take to respond, and alert when they are slower or faster than normal (CoP clause 10.2.5)."],
-      10: ["Escalation chain + site security", "Low", "Who acts on a verdict: the operator, then the incident team, then BruCERT and the Commissioner of Cybersecurity (Act s16), with urgent requests confirmed by a callback on a known channel. 82% of organisations have no rule for when an odd reading becomes a cyber investigation. Physical damage (drones, sabotage) goes to site security."],
+      10: ["Escalation chain + site security", "Low", "Who acts on a verdict: the operator, then the incident team, then BruCERT and the Commissioner of Cybersecurity (Act s16), with urgent requests confirmed by a callback on a known channel. 82% of organisations have no rule for when an odd reading becomes a cyber investigation. Physical damage (drones, sabotage) goes to site security. Partly built (10 Dec 2026): every detector answer links to the Brunei OT incident playbook, the alarm list sorts alarms into explained, nuisance and unexplained, and each incident exports a sequence of events for root-cause analysis. A new HUMAN answer sends manual work during maintenance to the crew, not to BruCERT."],
       11: ["Field tap detector N1", "Medium", "A second detector on the plant network. If only N1 fires, the attack started inside the plant; if N2 fires too, it came from outside."],
       12: ["Second tank, own controller", "Medium–high", "Two tanks give two water balances. A fake reading must now stay consistent across both, which is much harder."],
       13: ["Outside inflow / shared manifold", "Low → medium", "Someone else's pipeline changes the flow without warning, as at Buncefield. A test that the detector does not cry wolf."],
@@ -2201,7 +2201,7 @@ Reported to the police: not yet`)}</pre>
       17: ["Physical side: tamper switches, site access, PHYSICAL verdict, slow leaks", "Low", "Built in the simulator (python \"FAULT OR ATTACK.py\" --physical). Hard-wired tamper switches, gate and badge events with work orders, the bypass flag, a gas detector, the bund level and a water-interface probe feed the detector. It now answers PHYSICAL (send site security) for tampering, theft and drone damage, and catches corrosion leaks and water ingress far too small for the per-second checks, the way API RP 1130 computational pipeline monitoring does on pipelines; a corrosion probe warns of a thinning wall before it leaks. 400 of 400 test runs right (API RP 1175 asks operators to test leak detection with simulated leaks), with no false alarms in 120 healthy hours per plant."],
       16: ["Meter-spoof rule in the pipe game", "Low", "A faked meter makes one pipe look like it loses water and the next like it gains; a real leak only loses."],
     };
-    const DONE = { 2: "built", 16: "built", 17: "built" };
+    const DONE = { 2: "built", 4: "built", 16: "built", 17: "built", 3: "partly built", 6: "partly built", 10: "partly built" };
     const BRANCHES = [
       ["Zones", "Say where an attack came in", [3, 2, 11, 15], "b0"],
       ["More tanks", "A pattern of clues, not one number", [12, 13, 16, 14], "b1"],
@@ -2212,13 +2212,13 @@ Reported to the police: not yet`)}</pre>
     // SL = example IEC 62443 security level for each zone (a real site sets its own from a risk assessment)
     const ZONES = [[8, 8, 984, 108, "Outside and office IT · Purdue levels 4–5 · SL1"],
       [8, 120, 984, 78, "DMZ · level 3.5 · SL2", "uplab"],
-      [8, 202, 984, 168, "Control room · levels 2–3 · SL2"],
-      [8, 374, 984, 34, "Field network · level 1 · SL3"],
-      [8, 412, 736, 488, "The plant · level 0 · SL3"],
-      [752, 412, 240, 488, "Safety layer · own wiring · SL4", "safe"],
-      [8, 906, 984, 84, "Response and recovery · people and offline copies"]];
+      [8, 202, 984, 222, "Control room · levels 2–3 · SL2"],
+      [8, 428, 984, 34, "Field network · level 1 · SL3"],
+      [8, 466, 736, 488, "The plant · level 0 · SL3"],
+      [752, 466, 240, 488, "Safety layer · own wiring · SL4", "safe"],
+      [8, 960, 984, 84, "Response and recovery · people and offline copies"]];
     // small notes written on the map: [x, y, text]
-    const NOTES = [[30, 385, "Modbus: no authentication"], [770, 888, "status-only links out"], [24, 784, "Site signals, hard-wired to the detector · drone radar and fibre-optic digging sensors: partner technology, not built"]];
+    const NOTES = [[30, 439, "Modbus: no authentication"], [770, 942, "status-only links out"], [24, 838, "Site signals, hard-wired to the detector · drone radar and fibre-optic digging sensors: partner technology, not built"]];
     // nodes: id, x, y, w, h, label, sub, ups (upgrade numbers), kind ("" today, "added", "threat")
     const N = [
       ["att", 24, 34, 190, 70, "Attacker", "often far away, online", [], "threat"],
@@ -2236,54 +2236,61 @@ Reported to the police: not yet`)}</pre>
       ["det", 470, 230, 250, 64, "Detector", "physics + network → advice"],
       ["vl", 470, 302, 120, 50, "Virtual level", "networked", [5]],
       ["vote", 600, 302, 120, 50, "2-of-3 vote", "", [5]],
-      ["sup", 760, 230, 220, 40, "Alarm suppression", "", [4]],
+      ["sup", 760, 230, 220, 40, "Alarm-suppression check", "", [4], "added"],
       ["hlth", 760, 276, 220, 40, "Controller health", "", [7]],
       ["rsp", 760, 322, 220, 40, "Response-time check", "", [9]],
-      ["n1", 470, 378, 250, 26, "Field tap detector N1", "", [11]],
-      ["pump", 24, 440, 170, 60, "Pump / PID valve", "fills the tank"],
-      ["inf", 24, 516, 170, 60, "Outside inflow", "someone else's line", [13]],
-      ["bun", 24, 600, 170, 60, "Buncefield replay", "a real tank overfill", [1]],
-      ["drone", 24, 676, 170, 56, "Drone / sabotage", "physical damage", [], "threat"],
-      ["t1", 220, 432, 190, 92, "Tank 1", "the plant today"],
-      ["sa", 220, 532, 190, 46, "Sensor A · networked", ""],
-      ["sw", 220, 586, 190, 50, "Status word", "+ fault history", [7]],
-      ["t2", 220, 652, 190, 60, "Tank 2", "with its own controller", [12]],
-      ["lvl", 220, 720, 190, 46, "API 2350 tank levels", "", [1]],
-      ["mtr", 440, 440, 150, 56, "Outlet flow meter", ""],
-      ["pip", 440, 516, 290, 56, "Pipes + meters", "the Level 1 game"],
-      ["spf", 440, 580, 290, 40, "Meter-spoof rule (+ / − pair)", "", [16], "added"],
-      ["prs", 440, 628, 290, 40, "Pressure sensors at pipe ends", "", [14]],
-      ["rtu", 440, 684, 290, 60, "Remote station (RTU)", "over a radio link", [15]],
-      ["sb", 762, 440, 220, 46, "Backup sensor B", ""],
-      ["sws", 762, 494, 220, 46, "Full / empty switches", ""],
-      ["pwr", 762, 548, 220, 46, "Power monitor", ""],
-      ["sis", 762, 650, 220, 60, "Overfill trip (AOPS)", "closes the inlet on its own", [8]],
-      ["byp", 762, 718, 220, 46, "Bypass / key flag", "", [8]],
+      ["n1", 470, 432, 250, 26, "Field tap detector N1", "", [11]],
+      ["pump", 24, 494, 170, 60, "Pump / PID valve", "fills the tank"],
+      ["inf", 24, 570, 170, 60, "Outside inflow", "someone else's line", [13]],
+      ["bun", 24, 654, 170, 60, "Buncefield replay", "a real tank overfill", [1]],
+      ["drone", 24, 730, 170, 56, "Drone / sabotage", "physical damage", [], "threat"],
+      ["t1", 220, 486, 190, 92, "Tank 1", "the plant today"],
+      ["sa", 220, 586, 190, 46, "Sensor A · networked", ""],
+      ["sw", 220, 640, 190, 50, "Status word", "+ fault history", [7]],
+      ["t2", 220, 706, 190, 60, "Tank 2", "with its own controller", [12]],
+      ["lvl", 220, 774, 190, 46, "API 2350 tank levels", "", [1]],
+      ["mtr", 440, 494, 150, 56, "Outlet flow meter", ""],
+      ["pip", 440, 570, 290, 56, "Pipes + meters", "the Level 1 game"],
+      ["spf", 440, 634, 290, 40, "Meter-spoof rule (+ / − pair)", "", [16], "added"],
+      ["prs", 440, 682, 290, 40, "Pressure sensors at pipe ends", "", [14]],
+      ["rtu", 440, 738, 290, 60, "Remote station (RTU)", "over a radio link", [15]],
+      ["sb", 762, 494, 220, 46, "Backup sensor B", ""],
+      ["sws", 762, 548, 220, 46, "Full / empty switches", ""],
+      ["pwr", 762, 602, 220, 46, "Power monitor", ""],
+      ["sis", 762, 704, 220, 60, "Overfill trip (AOPS)", "closes the inlet on its own", [8]],
+      ["byp", 762, 772, 220, 46, "Bypass / key flag", "", [8]],
       ["jump", 270, 164, 170, 26, "Jump host + MFA", "", [3]],
-      ["mcur", 762, 602, 220, 40, "Motor current (wired)", "", [5]],
-      ["hoa", 762, 772, 220, 46, "Manual switch (H-O-A)", "", [8]],
-      ["cirt", 24, 936, 230, 44, "Incident team (CIRT)", "", [10]],
-      ["site", 270, 936, 200, 44, "Site security", "", [10]],
-      ["bak", 486, 936, 250, 44, "Program backups (signed)", "", [6]],
-      ["hb", 752, 936, 230, 44, "Detector heartbeat", "", [7]],
-      ["tsw", 24, 792, 190, 44, "Tamper switches", "", [17], "added"],
-      ["acc", 226, 792, 232, 44, "Door / badge + work orders", "", [17], "added"],
-      ["gas", 470, 792, 250, 44, "Gas detector + bund level", "", [17], "added"],
-      ["ifc", 762, 826, 220, 40, "Water-interface probe", "", [17], "added"],
-      ["er", 24, 842, 214, 34, "Corrosion probe (ER)", "", [17], "added"],
+      ["mcur", 762, 656, 220, 40, "Motor current (wired)", "", [5]],
+      ["hoa", 762, 826, 220, 46, "Manual switch (H-O-A)", "", [8]],
+      ["cirt", 24, 990, 230, 44, "Incident team (CIRT)", "", [10]],
+      ["site", 270, 990, 200, 44, "Site security", "", [10]],
+      ["bak", 486, 990, 250, 44, "Program backups (signed)", "", [6]],
+      ["hb", 752, 990, 230, 44, "Detector heartbeat", "", [7]],
+      ["tsw", 24, 846, 190, 44, "Tamper switches", "", [17], "added"],
+      ["acc", 226, 846, 232, 44, "Door / badge + work orders", "", [17], "added"],
+      ["gas", 470, 846, 250, 44, "Gas detector + bund level", "", [17], "added"],
+      ["ifc", 762, 880, 220, 40, "Water-interface probe", "", [17], "added"],
+      ["er", 24, 896, 214, 34, "Corrosion probe (ER)", "", [17], "added"],
+      // built 10–12 Dec 2026: the DCS over OPC UA, its secure mode, the evidence log, the Modbus decoy, the live rig
+      ["sec", 24, 370, 190, 44, "OPC UA secure mode", "", [], "added"],
+      ["dcs", 240, 370, 180, 44, "DCS · OPC UA tags", "", [], "added"],
+      ["evd", 470, 370, 250, 44, "Evidence log + report", "", [3], "added"],
+      ["hack", 762, 370, 220, 44, "Hacker laptop · Wi-Fi", "", [], "threat"],
+      ["dec", 240, 432, 180, 26, "Decoy PLC", "", [], "added"],
+      ["rig", 600, 494, 130, 56, "Tabletop rig", "runlinc · Wi-Fi", [], "added"],
     ];
     // links: points, kind, ups, flags ("today" = only in today's flat network)
     const L = [
       // the stories below refer to lines by their position: change routes in place, add new lines at the end
       [[[214, 262], [240, 262]], "net"],
       [[[440, 262], [470, 262]], "net"],
-      [[[24, 391], [730, 391]], "bus"],
-      [[[430, 294], [430, 391]], "net"],
-      [[[109, 391], [109, 440]], "net"],
-      [[[410, 555], [425, 555], [425, 391]], "net"],
-      [[[720, 262], [738, 262], [738, 391]], "net"],
+      [[[24, 445], [730, 445]], "bus"],
+      [[[430, 294], [430, 445]], "net"],
+      [[[109, 445], [109, 494]], "net"],
+      [[[410, 609], [425, 609], [425, 445]], "net"],
+      [[[720, 262], [738, 262], [738, 445]], "net"],
       [[[214, 327], [226, 327], [226, 294]], "net", [6]],
-      [[[119, 104], [119, 124], [226, 124], [226, 391]], "attack", [], "today"],
+      [[[119, 104], [119, 124], [226, 124], [226, 445]], "attack", [], "today"],
       [[[214, 69], [240, 69]], "attack", [2, 3]],
       [[[340, 104], [340, 128]], "attack", [3]],
       [[[255, 154], [255, 230]], "attack", [3]],
@@ -2291,31 +2298,36 @@ Reported to the police: not yet`)}</pre>
       [[[705, 230], [705, 104]], "report"],
       [[[595, 294], [595, 302]], "net", [5]],
       [[[590, 327], [600, 327]], "net", [5]],
-      [[[194, 470], [220, 470]], "pipe"],
-      [[[194, 546], [207, 546], [207, 502], [220, 502]], "pipe", [13]],
-      [[[410, 468], [440, 468]], "pipe"],
-      [[[515, 496], [515, 516]], "pipe"],
-      [[[440, 550], [432, 550], [432, 682], [410, 682]], "pipe", [12]],
-      [[[194, 615], [204, 615], [204, 555], [220, 555]], "note", [1]],
-      [[[762, 463], [750, 463], [750, 278], [720, 278]], "wire"],
+      [[[194, 524], [220, 524]], "pipe"],
+      [[[194, 600], [207, 600], [207, 556], [220, 556]], "pipe", [13]],
+      [[[410, 522], [440, 522]], "pipe"],
+      [[[515, 550], [515, 570]], "pipe"],
+      [[[440, 604], [432, 604], [432, 736], [410, 736]], "pipe", [12]],
+      [[[194, 669], [204, 669], [204, 609], [220, 609]], "note", [1]],
       [[[762, 517], [750, 517], [750, 278], [720, 278]], "wire"],
       [[[762, 571], [750, 571], [750, 278], [720, 278]], "wire"],
-      [[[982, 571], [990, 571], [990, 680], [982, 680]], "wire", [8]],
-      [[[762, 690], [748, 690], [748, 890], [14, 890], [14, 470], [24, 470]], "trip", [8]],
-      [[[730, 714], [744, 714], [744, 391], [730, 391]], "radio", [15]],
-      [[[730, 648], [744, 648]], "net", [14]],
+      [[[762, 625], [750, 625], [750, 278], [720, 278]], "wire"],
+      [[[982, 625], [990, 625], [990, 734], [982, 734]], "wire", [8]],
+      [[[762, 744], [748, 744], [748, 944], [14, 944], [14, 524], [24, 524]], "trip", [8]],
+      [[[730, 768], [744, 768], [744, 445], [730, 445]], "radio", [15]],
+      [[[730, 702], [744, 702]], "net", [14]],
       [[[760, 154], [760, 210], [712, 210], [712, 230]], "net", [3]],
-      [[[720, 250], [760, 250]], "net", [4]],
+      [[[720, 250], [760, 250]], "net"],
       [[[870, 270], [870, 276]], "net", [7]],
       [[[870, 316], [870, 322]], "net", [9]],
-      [[[194, 645], [200, 645], [200, 743], [220, 743]], "note", [1]],
+      [[[194, 699], [200, 699], [200, 797], [220, 797]], "note", [1]],
       [[[720, 46], [698, 46], [698, 177], [440, 177]], "net", [3]],
-      [[[975, 102], [975, 112], [988, 112], [988, 370], [730, 370], [730, 391]], "attack"],
-      [[[194, 704], [212, 704], [212, 516], [220, 516]], "attack"],
+      [[[975, 102], [975, 112], [988, 112], [988, 424], [730, 424], [730, 445]], "attack"],
+      [[[194, 758], [212, 758], [212, 570], [220, 570]], "attack"],
       [[[330, 294], [330, 302]], "net"],
       [[[355, 190], [355, 230]], "net", [3]],
-      [[[762, 622], [750, 622], [750, 278], [720, 278]], "wire", [5]],
-      [[[762, 795], [740, 795], [740, 882], [19, 882], [19, 490], [24, 490]], "wire", [8]],
+      [[[762, 676], [750, 676], [750, 278], [720, 278]], "wire", [5]],
+      [[[762, 849], [740, 849], [740, 936], [19, 936], [19, 544], [24, 544]], "wire", [8]],
+      [[[214, 392], [240, 392]], "net"],
+      [[[420, 392], [430, 392]], "net"],
+      [[[595, 294], [595, 370]], "net"],
+      [[[870, 414], [870, 424]], "attack"],
+      [[[725, 494], [725, 445]], "radio"],
     ];
     // known weaknesses found in the risk review (23 Nov 2026): drawn as a red "!" on the box
     const RISK = [
@@ -2323,6 +2335,8 @@ Reported to the police: not yet`)}</pre>
       ["vote", "Only as good as the independence of its three inputs. Two networked inputs forged together outvote the honest one."],
       ["ews", "It holds the keys to the controllers: whoever controls it can rewrite the PLC's logic and read its alarm settings. VOLTZITE dumped configuration and alarm data from engineering workstations in US midstream, and AZURITE targets them in Asia-Pacific. Keep it in its own zone, offline when not in use, and check the controller's program against a signed copy (Code of Practice 10.3)."],
       ["det", "Its code is public, so an attacker or an AI agent can rehearse attacks against it offline. Learned thresholds can be poisoned if the attacker is present while they are learned, and nothing raises an alarm if the detector itself goes quiet. Fixes: site-secret settings, learning only from checked periods, and a heartbeat alarm (upgrade 7). The new hard-wired witness check (--stress) catches the 'forge everything consistently' attack when backup sensor B is fitted."],
+      ["rig", "No outflow meter or pump feedback yet, so the water balance is off: a leak, a drifting sensor or a spoofed level gets no answer on the rig (measured 10 Dec 2026). Adding an outflow meter is the fix."],
+      ["dec", "Only catches someone who touches it. An attacker who already knows the real PLC's address can skip it."],
     ];
     const RISKS = Object.fromEntries(RISK);
     const NS2 = "http://www.w3.org/2000/svg";
@@ -2361,7 +2375,7 @@ Reported to the police: not yet`)}</pre>
     // three line ends stop just short of the box they belong to; name those by hand ("line:end")
     const END_FIX = { "7:1": "ctl", "13:1": "bru", "26:0": "sis" };
     const boxAt0 = (pt) => { const n = N.find(b => pt[0] >= b[1] - 3 && pt[0] <= b[1] + b[3] + 3 && pt[1] >= b[2] - 3 && pt[1] <= b[2] + b[4] + 3); return n ? n[0] : null; };
-    const onBus = (pt) => pt[1] === 391 && pt[0] >= 14 && pt[0] <= 746;
+    const onBus = (pt) => pt[1] === 445 && pt[0] >= 14 && pt[0] <= 746;
     const onLine = (pt, pts) => pts.some((a, i) => { if (!i) return false; const b = pts[i - 1];
       return (a[0] === b[0] && pt[0] === a[0] && pt[1] >= Math.min(a[1], b[1]) && pt[1] <= Math.max(a[1], b[1]))
         || (a[1] === b[1] && pt[1] === a[1] && pt[0] >= Math.min(a[0], b[0]) && pt[0] <= Math.max(a[0], b[0])); });
@@ -2374,7 +2388,7 @@ Reported to the police: not yet`)}</pre>
     L.forEach(([, kind], k) => { if (kind === "bus") return;
       [0, 1].forEach(side => { const id = endBox(k, side); if (id) ADJ[id].push([k, reach(k, 1 - side)]); }); });
     const mark = (id, on) => ADJ[id].forEach(([k]) => lkEls[k].classList.toggle("near", on));
-    const linked = (id) => { const names = new Set(id === "n1" ? ["the plant network"] : []);   // N1 sits right on the network line
+    const linked = (id) => { const names = new Set(id === "n1" || id === "dec" ? ["the plant network"] : []);   // N1 and the decoy sit right on the network line
       for (const [k, to] of ADJ[id]) { if (!to || to === id || getComputedStyle(lkEls[k]).display === "none") continue;
         names.add(to === "#net" ? "the plant network" : N.find(n => n[0] === to)[5]); }
       return [...names]; };
@@ -2395,7 +2409,7 @@ Reported to the police: not yet`)}</pre>
     }
     // showing an upgrade highlights every box and line it touches
     let sel = null, tr = null, qz = null;   // tr: the story being followed, { key, i }
-    const capToday = `<span><b>Today</b> the network is flat: an attacker who gets in lands straight on the same network as the controller and sensor A (red dashed line). Backup sensor B, the switches and the power monitor are already wired straight to the detector.</span>`;
+    const capToday = `<span><b>Today</b> the network is flat: an attacker who gets in lands straight on the same network as the controller and sensor A (red dashed line). A laptop on the site Wi-Fi gets the same access. Backup sensor B, the switches and the power monitor are already wired straight to the detector, and the defences built in December are shown too: the DCS secure mode, the decoy PLC and the evidence log.</span>`;
     const capDefault = `<b>Click any box</b> to see what it is and how it helps. A dashed amber box is a planned upgrade, and its number is its rank: 1 gives the most for the least work. The detector only <b>advises</b> the operator: it has no line to the overfill trip, which acts on its own. A red <b>!</b> marks a known weakness, and red boxes are threats that exist today. SL1–SL4 are example security levels for each zone (IEC 62443).`;
     // For each box: [what it is, how it helps the system]
     const DESC = {
@@ -2404,10 +2418,10 @@ Reported to the police: not yet`)}</pre>
       bru: ["Brunei's national computer emergency response team, part of Cyber Security Brunei (CSB).", "This is where an attack gets reported (hotline 245 8001, cert@brucert.org.bn). The detector's ATTACK verdict now names it, and the site drafts the report from the run."],
       fw: ["A one-way link between the plant and office IT: data can leave the plant, but nothing can come in.", "Brunei's Code of Practice for critical sites (clause 10.2.1) allows a plant network to connect to office IT only where needed, and then only one way, out. Outside commands and traffic floods cannot reach the controller this way; attackers then need another route, such as a USB stick or a vendor laptop."],
       n2: ["A detector that watches the data flowing out through the diode, as Code of Practice clause 10.2.2 asks.", "If N2 fires, the attack came from outside. If only N1 fires, it started inside the plant. Together they tell you where the attacker got in."],
-      hmi: ["The control-room screen: the level, the pump, the alarms and the detector's advice.", "It is what attackers try to fool, so the detector checks it against the tank's physics. The operator makes the final call: Brunei's AI guidelines (9.2.2) say an automated output that could affect a safety function needs a person to approve it."],
+      hmi: ["The control-room screen (our console, --admin): the level, the pump, the alarm list and the detector's advice, with incidents to acknowledge, note and resolve.", "It is what attackers try to fool, so the detector checks it against the tank's physics. The operator makes the final call: Brunei's AI guidelines (9.2.2) say an automated output that could affect a safety function needs a person to approve it."],
       cfg: ["A check that compares the controller's settings, like the target level, with the approved ones.", "Catches an attacker who quietly changes a setting. Every physics check would still pass, because the plant does exactly what it was told."],
       ctl: ["The controller (a PLC) runs the pump or valve. Now and then it sends a short secret probe: a brief pause in pumping.", "The probes act like a watermark: a live sensor shows the small dip, but a recording played back by an attacker can't."],
-      det: ["The brain of the project. It reads every signal and checks it against the tank's physics and the network.", "It advises FAULT, ATTACK or 'still checking', explains why, and says who to call: a technician or BruCERT. It never drives the safety trip itself. This is the job Brunei's Code of Practice (clause 6.2.1) gives critical sites: work out whether each event is a cybersecurity incident."],
+      det: ["The brain of the project. It reads every signal and checks it against the tank's physics and the network.", "It answers NORMAL, FAULT, ATTACK, HUMAN (manual work during maintenance), PHYSICAL, IT or UNKNOWN, with High, Medium or Low confidence, explains what the answer rests on, and says who to call: a technician, the crew, site security or BruCERT. It never drives the safety trip itself. This is the job Brunei's Code of Practice (clause 6.2.1) gives critical sites: work out whether each event is a cybersecurity incident."],
       vl: ["A level that is worked out from the pump and the flow meter instead of being measured.", "A third opinion about the level that nobody can fake over the network, because it is calculated, not sent."],
       vote: ["Compares sensor A, backup sensor B and the virtual level.", "With three readings, the odd one out is outvoted, so the detector knows which reading is lying instead of only knowing that two disagree."],
       n1: ["A detector listening on the plant network, right next to the sensors.", "Sees replays, fake devices and strange messages on the plant network that a detector at the data diode would miss. It also covers the ways in a diode cannot block, such as a USB stick or a vendor laptop."],
@@ -2429,10 +2443,10 @@ Reported to the police: not yet`)}</pre>
       sis: ["An automatic overfill prevention system (AOPS): its own small control system that shuts the inlet if the level gets too high, on separate wiring.", "API 2350 says it must be independent of the main control system, and Brunei's Code of Practice (10.2.6) says the safety system may connect only to authorised field devices. It stops an overflow even if the main control system has been fooled, and the detector has no line to it."],
       byp: ["Shows when the safety system is bypassed or switched into programming mode.", "A safety step skipped by mistake is a procedure fault. An unexpected bypass or reprogramming may be tampering, as in the TRITON attack on a petrochemical plant in 2017. With no work order the detector now says PHYSICAL. A bypassed overfill trip is a safety-critical equipment deviation, which the Petroleum Authority's Directive No. 01/2021 (Asset Integrity Management) requires operators to close out and report."],
       log: ["A copy of the plant historian (the record of every reading), plus the network and detector logs, with times from one clock, safe from being changed or deleted. The plant pushes data out to it; office users only read this copy, never the real plant historian.", "Brunei's Code of Practice keeps logs at least 12 months (clause 6.1.4) and asks for evidence to be kept before recovery starts (7.1.1). It makes the ATTACK advice 'keep the logs' point to a real place."],
-      sup: ["A check that notices when an alarm is switched off or silenced without permission.", "An attacker who silences the High-High alarm can let a tank overflow without anyone hearing. Code of Practice clause 10.4.3 asks critical sites to detect this."],
+      sup: ["A check that notices when an alarm is switched off or silenced without permission. Built: shelving the level alarm on the DCS by anyone but an engineer is ATTACK \"Alarm suppression\".", "An attacker who silences the High-High alarm can let a tank overflow without anyone hearing. Code of Practice clause 10.4.3 asks critical sites to detect this."],
       hlth: ["A learned picture of the controller's normal cycle time, uptime and stop state.", "A controller that suddenly runs slower, restarts or stops unexpectedly may have been reprogrammed. Code of Practice clause 10.4.4 asks for these baselines."],
       rsp: ["A learned picture of how long the valve and pump normally take to respond to a command.", "A worn valve slows down gradually (a fault); a command that is answered at once, or not at all, may be forged. Code of Practice clause 10.2.5 asks sites to watch physical processes for this."],
-      ews: ["The computer engineers use to write and upload the controller's program.", "A prime target, because it holds the keys to the controllers. Physics checks still catch the effects of a rewritten program (the plant stops behaving as the screen says), and the planned controller health check (rank 6) watches for the controller changing."],
+      ews: ["The computer engineers use to write and upload the controller's program.", "A prime target, because it holds the keys to the controllers. Physics checks still catch the effects of a rewritten program (the plant stops behaving as the screen says), and the planned controller health check (rank 7) watches for the controller changing."],
       jump: ["A single, hardened computer that vendors and remote staff must log into, with multi-factor login, before reaching anything in the plant.", "One monitored door instead of scattered VPNs and modems: sessions are approved, time-limited and recorded. 73% of Dragos incident cases involved stolen VPN or jump-host logins, so this is where most attackers knock."],
       mcur: ["A current sensor on the pump motor's power cable, wired straight to the control room.", "Tells how hard the pump is really working without trusting any networked signal. It makes the virtual level a true independent witness, so a consistent forgery of every networked signal can be outvoted."],
       hoa: ["A hard-wired Hand-Off-Auto switch beside the pump.", "Lets operators run the pump by hand when the control network cannot be trusted. Colonial Pipeline kept some lines going manually; the US Department of Energy's cyber-informed engineering examples reinstated exactly these switches."],
@@ -2448,6 +2462,12 @@ Reported to the police: not yet`)}</pre>
       vend: ["Equipment makers and service companies with remote or on-site access to the plant.", "A common way in. In November 2026 attackers raised freezer temperatures at three French blood bank sites through a refrigeration supplier's component; a separate monitoring system caught it. On this map vendors come in only through the jump host, limited, logged and time-boxed."],
       modem: ["A mobile-data modem or remote-access box that connects plant equipment straight to the outside world.", "It goes around the data diode, so the diode no longer protects anything. Dragos and CISA flagged cellular gateways as a blind spot in 2026. Find every one, and route remote access through a monitored, approved path."],
       drone: ["A drone strike, explosive or other physical sabotage on the tanks or pipes.", "Drone swarms hit refineries repeatedly in 2026. Physical damage can look like a broken part, so the detector now looks for several independent hard-wired signs at once (sensor B dead, gas alarm, bund filling fast) and answers PHYSICAL: check site security. It did so in every test run, within 2 seconds."],
+      sec: ["The defence for the DCS: encrypted connections only, no anonymous login, and a read-only account for the detector. Only the engineer account may write.", "With it on (--dcs --secure), the hacker laptop's DCS attack is refused, and a stolen console password can read but not write. The DCS logs every refused login and write, and 5 refused logins in 60 seconds make the detector answer ATTACK \"Password guessing on the DCS\"."],
+      dcs: ["A simulated DCS (distributed control system), the way a real terminal's control room holds the plant: the tank published as ISA-style tags over OPC UA.", "The detector reads it read-only, one read a second, so it can sit beside a real DCS without changing it. Our industry review said today's DCS has no code that spots a cyberattack. It also counts setpoint writes from unknown accounts (\"Command injection\") and floods of read requests (\"Denial of service\")."],
+      evd: ["A log the console writes as things happen: every reading the detector saw, every answer and every operator action. Each line carries a SHA-256 fingerprint of itself and the line before.", "Change, delete or insert one line and --verify-log names it. The printable incident report (answer, why, sequence of events, playbook, lines to sign) comes from it, so the evidence BruCERT needs survives the incident. Brunei's Code of Practice asks for evidence to be kept before recovery starts (7.1.1)."],
+      hack: ["A second laptop on the site Wi-Fi running our hacker menu: find the control system, read the PLC with no login, force the pump, overfill the tank, flood the network, spoof a rig reading, or attack the DCS.", "Shows that an attacker does not need the internet: anyone on the plant's wireless network lands next to the controller. It only attacks our own lab addresses (loopback or a private network), never the internet. Used in the two-laptop stage demo."],
+      dec: ["A fake PLC on the control network (Modbus, port 5021). No real job ever needs to talk to it.", "Any contact means someone is looking around. On its own the detector says UNKNOWN, because a technician's scan can touch it too; with a fault-like symptom soon after, it says ATTACK."],
+      rig: ["Our tabletop model of the tank. A runlinc ESP32 board sends its readings to the console over Wi-Fi once a second (--admin --rig).", "Puts the detector on real hardware. Only the first board that sends is trusted; readings from any other device are refused and count as a new device writing to the plant. Every second is recorded for replay."],
       lvl: ["API 2350's three tank levels: Critical High (overflow), High-High (stop filling now) and Maximum Working (normal top).", "For a Category 3 tank the operator has 15 minutes between High-High and Critical High. Showing the time left when the verdict arrives proves the detector is fast enough to matter."],
     };
     const NODE = Object.fromEntries(N.map(n => [n[0], n]));
@@ -2482,7 +2502,7 @@ Reported to the police: not yet`)}</pre>
     };
     const ICON_OF = { att: "person", it: "screen", bru: "mail", fw: "wall", n2: "eye", hmi: "screen", cfg: "gear", ctl: "chip", det: "shield",
       vl: "calc", vote: "vote", n1: "eye", pump: "pump", inf: "pipe", bun: "flame", t1: "tank", sa: "sensor", sw: "list", t2: "tank",
-      mtr: "meter", pip: "pipe", spf: "meter", prs: "meter", rtu: "radio", sb: "sensor", sws: "toggle", pwr: "bolt", sis: "shield", byp: "key", log: "list", sup: "eye", hlth: "chip", rsp: "meter", lvl: "tank", ews: "screen", jump: "key", mcur: "meter", hoa: "toggle", cirt: "person", site: "shield", bak: "list", hb: "bolt", tsw: "key", acc: "person", gas: "flame", ifc: "meter", er: "meter", vend: "person", modem: "radio", drone: "flame" };
+      mtr: "meter", pip: "pipe", spf: "meter", prs: "meter", rtu: "radio", sb: "sensor", sws: "toggle", pwr: "bolt", sis: "shield", byp: "key", log: "list", sup: "eye", hlth: "chip", rsp: "meter", lvl: "tank", ews: "screen", jump: "key", mcur: "meter", hoa: "toggle", cirt: "person", site: "shield", bak: "list", hb: "bolt", tsw: "key", acc: "person", gas: "flame", ifc: "meter", er: "meter", vend: "person", modem: "radio", drone: "flame", sec: "key", dcs: "chip", evd: "list", hack: "screen", dec: "eye", rig: "tank" };
     const icon = (id) => `<svg class="pop-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[ICON_OF[id]] || IC.gear}</svg>`;
     // Clicking a box opens a mini box right next to it: what it is and how it helps.
     const wrap = svg.parentElement;   // the map's scrolling frame, which holds the mini box too
@@ -2682,6 +2702,9 @@ Reported to the police: not yet`)}</pre>
       ["ctl", "Which part sends a short secret test, to catch readings that are being played back?", "The controller pauses the pump for a moment. A live sensor shows the small dip; a recording cannot.", "It is the part that runs the pump."],
       ["mtr", "A valve sticks open and water leaves too fast. Which part measures the water leaving the tank?", "The outlet flow meter. Too much water going out shows up here first.", "Follow the pipe out of Tank 1."],
       ["sa", "Which part do attackers fake most, because its readings travel over the network?", "Sensor A. That is why the detector checks it against everything else.", "It measures the level and sits right under Tank 1."],
+      ["dec", "Someone on the control network is looking around. Which part is a fake that no real job ever touches?", "The decoy PLC. Any contact means someone is scanning; with a symptom soon after, the detector says ATTACK.", "It sits on the field network, beside the real controller's line."],
+      ["sec", "The hacker laptop tries to force the pump through the DCS. Which part makes the DCS refuse it?", "OPC UA secure mode: encrypted connections, no anonymous login, and only the engineer account may write.", "Look in the control room, next to the DCS."],
+      ["evd", "After an incident, BruCERT asks for proof of what happened. Which part keeps that evidence safe from quiet changes?", "The evidence log. Each line carries a fingerprint of the line before, so a changed or deleted line is found.", "It hangs under the detector."],
       ["t1", "The main physics check is: water in, minus water out, must match the change in level. Which part is that check about?", "Tank 1. Every verdict starts from its water balance.", "It is what the whole plant is built around."],
     ];
     const quizBtn = $("quiz-btn"), QN = 5;
