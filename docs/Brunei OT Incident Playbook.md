@@ -1,8 +1,10 @@
 # Brunei OT Incident Playbook
 
-Snapshot of 10 December 2026. The working copy is a Claude Doc; re-export this file after changing it there.
+Snapshot of 16 December 2026. The working copy is a Claude Doc; re-export this file after changing it there.
 
 One page for a Brunei oil and gas control room: when a strange reading becomes a cyber incident, whether to isolate or keep running, how to restore safely, and who to tell. It is the next-step roadmap for Fault or Attack (Hibiscus LEAP 2026, Day 5).
+
+**Structure.** This playbook follows the PICERL incident cycle (SANS). Preparation: sections 2 (security emergency plan), 3 (yearly exercise) and 5. Identification: section 1. Containment: section 2. Eradication: section 3, steps 2–6. Recovery: section 3, steps 1, 7 and 8. Lessons learned: section 3, step 9, and section 4. Who does each step is in section 6; the risks it answers are in section 7.
 
 ## 1. Escalation criteria
 
@@ -40,13 +42,14 @@ Keep a written **security emergency plan** for deliberate attacks, by network or
 Recovery is an engineering check, not "wipe and reinstall": one named person signs off each step, following the site's normal start-up procedure.
 
 1. Agree the safe state and keep it while you work.
-2. Network and security equipment: firewalls, data diode, switches.
-3. Servers that host OT software, and OT user accounts (reset passwords).
-4. Engineering PC and operator screens, rebuilt from clean images.
-5. Controller programs and settings, checked against signed backups; alarm limits and interlocks verified.
-6. Detector and historian, with the detector's learned baseline re-checked.
-7. The link to office IT (scheduling, billing), last.
-8. Lessons learned within two weeks; update the response plan (Code of Practice 7.1.4).
+2. Find how the attacker got in (an account, a laptop, a remote link or a USB drive) from the evidence log and network logs, and close it before restoring anything.
+3. Network and security equipment: firewalls, data diode, switches.
+4. Servers that host OT software, and OT user accounts (reset passwords).
+5. Engineering PC and operator screens, rebuilt from clean images.
+6. Controller programs and settings, checked against signed backups; alarm limits and interlocks verified.
+7. Detector and historian, with the detector's learned baseline re-checked.
+8. The link to office IT (scheduling, billing), last.
+9. Lessons learned within two weeks; update the response plan (Code of Practice 7.1.4).
 
 **Practise once a year (our recommendation).** Run a yearly exercise of this playbook with at least two set objectives, for example "decide isolate or run within 15 minutes" and "restore one controller from a signed backup".
 
@@ -78,6 +81,39 @@ These do not change what the control room does in an incident. They decide how F
 | **Personal Data Protection Order, 2025** (most parts in force from 1 January 2026, per secondary sources) | The console's audit log stores operator names, and the detector uses door, badge and CCTV events | Treat the logs as personal data under the site's data protection policy. An exception for employees acting in their job may apply: check AITI's guidance before relying on it, especially for CCTV |
 | **Computer Misuse Act, Chapter 194** | Unauthorised access to a computer is an offence, with higher penalties for protected computers: up to B$100,000 and 20 years | Our attack tools only reach this laptop (the Modbus attacker refuses any address outside it). Never test against a real plant or company system without written permission |
 | **Management of change** (good practice under the site's safety case; no specific rule verified) | Adding any device to a control network changes the plant | Connect only through the site's change process, and prefer passive, read-only connections |
+
+## 6. Who does what (RACI)
+
+R = Responsible (does the work) · A = Accountable (owns the outcome; one per row) · C = Consulted (asked before) · I = Informed (told after).
+
+| Activity (section) | Operator | Shift supervisor | Maintenance (I&E) | CIRT lead | Site manager |
+| --- | --- | --- | --- | --- | --- |
+| Read the detector verdict and put the process in a safe state (1) | R | A | I | I | – |
+| Field-check the real level with an independent gauge on UNKNOWN (1) | R | A | C | I | – |
+| Order a stop or controlled shutdown (2) | R | **A** | C | I | I |
+| Decide to isolate or reconnect the control network (2) | I | C | C | **A/R** | I |
+| Preserve evidence: logs, historian, evidence-log fingerprint (2) | R | C | – | **A** | – |
+| Repair a confirmed FAULT (1) | I | A | R | – | – |
+| Approve alarm shelving and work orders | I | **A** | R | I | – |
+| Restore systems in order and sign off each step (3) | I | C | R | **A** | I |
+| Report to BruCERT and the Commissioner (4) | – | I | – | R | **A** |
+| Report safety, spill or asset-integrity events to SHENA and the Petroleum Authority (4) | – | R | C | C | **A** |
+| Lessons learned within two weeks; update this playbook (3, step 9) | C | C | C | R | **A** |
+
+The site manager is Accountable for legal reports because the duty to report under the Cybersecurity Act (s16) falls on the owner of the critical infrastructure.
+
+## 7. Risk register
+
+Six risks for tank T101 (level sensor A, backup sensor B, pump P101, high-high float switch LSHH101). Likelihood and residual risk are the team's judgement, not measured frequencies; figures come from the Fault or Attack test results.
+
+| # | Risk | Cause | Consequence | Likelihood | Controls | Owner | Residual risk |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| R1 | Tank overfill | Pump forced on or setpoint raised by an attacker (MITRE T0855, T0831); controller or valve failure | Loss of containment, vapour cloud, fire (Buncefield 2005 began as an overfill) | Low | Hard-wired float switch on pump power, never switched off (section 2); forced pump or foreign write = ATTACK; High-priority overfill alarm | Shift supervisor | Low, only if the trip is hard-wired and proof-tested |
+| R2 | Stuck level gauge | Sensor freezes or fails | Operator and controller blind; overfill or dry run | Medium | Flat-sensor probe; backup sensor B; Medium-priority sensor alarm | Maintenance (I&E) | Low–Medium: about 26 s to call on the realistic plant; 2 of 120 runs missed |
+| R3 | Slow leak (corrosion, theft) | Pipe wall thinning, loose fitting, theft tap | Product lost to bund or ground; environmental report (section 4) | Medium | Five-minute slow-balance check (API RP 1130 style); corrosion probe; bund level and gas detector | Maintenance (I&E) | Medium: nothing below 0.01% of the tank per second is caught; theft under a work order looks like a leak |
+| R4 | Forged readings (spoofing, replay, false data injection) | Attacker on the control network (T0856, T0832) | Operators act on false data; overfill hidden behind a normal level | Medium | Physics checks (water balance, repeated values, level falling while pumping); hard-wired witness (sensor B + float switch) | CIRT lead | Medium–High: an attacker who also reaches sensor B is not caught; real HAI data: 7 of 8 tank attacks caught, 4 false alarms in 42 h |
+| R5 | Silenced alarms | Alarms shelved by someone who is not an authorised engineer (T0878) | Overfill or leak goes unseen; a safety function is lost | Low | Unauthorised shelve = ATTACK "Alarm suppression" at once; alarm shown as SUPPRESSED; engineer shelves need a work order and expire | Shift supervisor | Low in the simulator; on a site it depends on the DCS logging who shelved the alarm |
+| R6 | Detector failure or wrong answer | Detector crashes, loses an input, raises a false alarm, or is trusted blindly | Missed attack, unneeded shutdown, or a fault treated as an attack | Medium | Read-only decision support that never trips the plant; independent safety trip (R1); missing inputs shown as UNKNOWN "Monitoring incomplete"; heartbeat rule (section 1); tamper-evident evidence log; human check before escalation | CIRT lead | Medium: the console does not yet alarm when the detector stops; planned fix is a heartbeat watchdog |
 
 ## Sources
 

@@ -38,7 +38,7 @@ named in the README Known limits; this register makes them visible as owned risk
 | Restore systems in order and sign off each step (s3) | I | C | R | **A** | I |
 | Report to BruCERT and the Commissioner (s4) | – | I | – | R | **A** |
 | Report safety, spill or asset-integrity events to SHENA / Petroleum Authority (s4) | – | R | C | C | **A** |
-| Lessons learned within two weeks; update the playbook (s3 step 8) | C | C | C | R | **A** |
+| Lessons learned within two weeks; update the playbook (s3 step 9) | C | C | C | R | **A** |
 
 Two rules come straight from the playbook: the **shift supervisor can stop the plant without waiting for anyone**, and
 the **CIRT lead decides when to isolate or reconnect**. The site manager is added as Accountable for legal reports,
@@ -54,16 +54,12 @@ Recovery, Lessons learned. Most of it is already written; this table just labels
 | **Preparation** | s5 (site rules); s3 "Practise once a year"; s2 security emergency plan | Hazardous-area, data protection, Computer Misuse Act and management-of-change rules; yearly exercise |
 | **Identification** | s1 escalation criteria | Detector verdicts, UNKNOWN field check, no-work-order changes, heartbeat, callback rule |
 | **Containment** | s2 isolate or keep running | Four-way decision table; who has authority; keep evidence before switching off |
-| **Eradication** | s3 steps 2–5 | Reset OT passwords, rebuild PCs from clean images, check controller programs against signed backups |
-| **Recovery** | s3 steps 1, 6–7 | Hold the safe state, re-check the detector's baseline, reconnect office IT last |
-| **Lessons learned** | s3 step 8; s4 report once | Review within two weeks, update the plan, one incident record for every regulator |
+| **Eradication** | s3 steps 2–6 | Find and close the entry point, reset OT passwords, rebuild PCs from clean images, check controller programs against signed backups |
+| **Recovery** | s3 steps 1, 7–8 | Hold the safe state, re-check the detector's baseline, reconnect office IT last |
+| **Lessons learned** | s3 step 9; s4 report once | Review within two weeks, update the plan, one incident record for every regulator |
 
-**One gap PICERL shows:** Eradication rebuilds what the attacker touched but never says *find how they got in and close
-it* before reconnecting. Suggested line for s3, between steps 1 and 2: "Find the entry point (account, laptop, remote
-link or USB) from the evidence log and network logs, and close it before restoring anything."
+**Gap PICERL showed, now closed:** Eradication rebuilt what the attacker touched but never said *find how they got
+in and close it* before reconnecting. Section 3 step 2 of the playbook now says so.
 
-**Line to paste at the top of the playbook:**
-
-> Structure: this playbook follows the PICERL incident cycle (SANS). Preparation: sections 2 (security emergency plan),
-> 3 (yearly exercise) and 5. Identification: section 1. Containment: section 2. Eradication: section 3, steps 2–5.
-> Recovery: section 3, steps 1, 6 and 7. Lessons learned: section 3, step 8, and section 4.
+The playbook now opens with a PICERL structure line, and carries the RACI table and risk register above as its
+sections 6 and 7.
