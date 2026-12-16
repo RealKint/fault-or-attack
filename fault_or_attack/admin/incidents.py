@@ -41,6 +41,8 @@ PLAYBOOK_BY_CULPRIT = {
                          "report to BruCERT",
     "Password guessing on the DCS": "Sections 1 and 4: plant unaffected so far, keep running; block the machine, "
                                     "check passwords, report to BruCERT",
+    "Pump will not stop, cause unclear": "Section 1: stop the pump at its breaker now, then treat it as a possible "
+                                         "attack until the network record has been checked",
 }
 
 OUTCOMES = ("Confirmed attack", "Confirmed fault", "Confirmed physical incident", "Human error", "Planned work",
@@ -80,6 +82,11 @@ class Incident:
     @property
     def severity(self) -> int:
         return SEVERITY.get(self.label, 0)
+
+
+# UNKNOWN answers that name something the operator must act on now. They always get an incident of their own, so they are
+# never hidden inside a milder one such as "Monitoring incomplete".
+URGENT_UNKNOWN = {"Pump will not stop, cause unclear"}
 
 
 class IncidentLog:
@@ -151,6 +158,8 @@ class IncidentLog:
         for inc in reversed(current):
             if inc.label == v.label and inc.culprit == v.culprit and (inc.status != "resolved" or inc.active):
                 return inc
+        if v.culprit in URGENT_UNKNOWN:
+            return None
         live = [i for i in current if i.status != "resolved" and i.active and not i.secondary]
         # One problem, one incident: while an incident is open and still seen, the detector's other names for the
         # same answer (an attack first called "false data injection", then "disguised attack") join it.

@@ -81,10 +81,30 @@ class RecordedEvidenceTests(unittest.TestCase):
         rows = "".join(f"50.{i % 9},{1 if i < 5 else 0},1,1\n" for i in range(20))
         without = self.playback("sensor,pump_cmd,pump_feedback,power_ok\n" + rows)
         self.assertNotIn("Pump will not stop", {i.culprit for i in without.log.items})
+        # ... and a missing log is not evidence of an attack either: the answer is UNKNOWN, still with the safe action.
+        self.assertEqual({i.label for i in without.log.items}, {"UNKNOWN"})
+        stuck = [i for i in without.log.items if i.culprit == "Pump will not stop, cause unclear"]
+        self.assertTrue(stuck)
+        self.assertNotIn("foreign activity", stuck[0].reason)
+        self.assertIn("breaker", stuck[0].action)
+        self.assertEqual(without.log.headline().culprit, "Pump will not stop, cause unclear",
+                         "the running pump is the headline, not the missing log")
         rows_net = "".join(f"50.{i % 9},{1 if i < 5 else 0},1,1,4,0,0\n" for i in range(20))
         with_net = self.playback("sensor,pump_cmd,pump_feedback,power_ok,packets,unknown_writes,new_devices\n"
                                  + rows_net)
         self.assertIn("Pump will not stop", {i.culprit for i in with_net.log.items})
+
+    def test_network_evidence_still_makes_a_pump_that_will_not_stop_an_attack(self):
+        # One foreign write in an otherwise blank network log is real evidence, so the answer stays ATTACK.
+        cfg = Config()
+        builder, detector = RowBuilder(cfg, track_inputs=True), FaultOrAttackDetector(cfg)
+        for i in range(20):
+            row = {"sensor": 50 + (i % 9) / 10, "pump_cmd": i < 5, "pump_feedback": True, "power_ok": True}
+            if i == 8:
+                row["unknown_writes"] = 1
+            v = detector.observe(builder.build(row, i))
+        self.assertEqual((v.label, v.culprit), ("ATTACK", "Unauthorised pump control"))
+        self.assertIn("foreign activity", v.reason)
 
     def test_full_sample_preserves_simulator_verdicts(self):
         # A CSV with every column gives exactly the same answers as the simulator itself.

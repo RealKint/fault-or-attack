@@ -131,7 +131,9 @@ Theme: **safety for oil and gas critical infrastructure**.
 - Electrical fault `relay` (`scenarios.ELECTRICAL_SCENARIOS`, simple plant only, not in the headline
   scores): pump relay welded shut. `detector._pump_without_command` tells "failed to stop" (running on
   command, kept running after OFF) from "started by itself"; failed-to-stop with a quiet network
-  (`_network_quiet`) = FAULT "Pump will not stop", otherwise ATTACK. Added 10 Dec 2026; all six
+  (`_network_quiet`) = FAULT "Pump will not stop"; with network evidence (`_network_evidence`) = ATTACK; with the
+  network record missing = UNKNOWN "Pump will not stop, cause unclear" (fixed 16 Dec 2026: it used to say ATTACK and
+  claim foreign activity), which always opens its own incident (`incidents.URGENT_UNKNOWN`). Added 10 Dec 2026; all six
   evaluations (eval both plants, physical, stress, IT, 10 healthy hours) identical to main.
 - `tests/` — `test_fault_or_attack.py`; expected outputs in `tests/golden/`; the first
   simulator kept for comparison in `tests/reference/original_simulator.py`.

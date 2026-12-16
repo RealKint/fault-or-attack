@@ -924,12 +924,16 @@ class FaultOrAttackDetector:
         """No network or IT evidence recently: no foreign writes, no new device, no decoy contact, no IT incident.
         Without a network record (signals.py) the network is not known to be quiet, so this is False."""
         cfg = self.cfg
-        if not self._network_known(cfg.fusion_window):
-            return False
-        return not (any(r.unknown_writes for r in self.h[-cfg.fusion_window:])
-                    or (self.last_new_device is not None and tick - self.last_new_device <= cfg.fusion_window)
-                    or self._decoy_recent(tick) or self._blocked_recent(tick)
-                    or (self.last_it is not None and tick - self.last_it <= cfg.it_window))
+        return self._network_known(cfg.fusion_window) and not self._network_evidence(tick)
+
+    def _network_evidence(self, tick: int) -> bool:
+        """Something WAS seen on the network recently. Not the opposite of _network_quiet: when the network record is
+        missing both are False, because then nobody knows."""
+        cfg = self.cfg
+        return (any(r.unknown_writes for r in self.h[-cfg.fusion_window:])
+                or (self.last_new_device is not None and tick - self.last_new_device <= cfg.fusion_window)
+                or self._decoy_recent(tick) or self._blocked_recent(tick)
+                or (self.last_it is not None and tick - self.last_it <= cfg.it_window))
 
     def _pump_without_command(self):
         last = self.h[-2:]
@@ -949,6 +953,17 @@ class FaultOrAttackDetector:
                            action="Make it safe first: switch the pump off at its breaker or isolator by hand, not "
                                   "through the control system, and watch the level. Then check the pump relay or "
                                   "contactor. If anything unusual shows on the network, treat it as an attack.")
+        if self.uncmd_failed_to_stop and not self._network_evidence(tick):
+            # The network record is missing, so neither a welded relay nor an attacker can be ruled out.
+            return Verdict(tick, "UNKNOWN", "Pump will not stop, cause unclear",
+                           f"The pump was running when the controller switched it OFF at second {self.uncmd_since}, "
+                           f"and it has not stopped in the {tick - self.uncmd_since + 1} s since. The network record "
+                           "is missing, so this could be a pump relay with welded contacts or an attacker forcing "
+                           "the pump. A missing record is not proof of either.",
+                           action="Make it safe first: switch the pump off at its breaker or isolator by hand, not "
+                                  "through the control system, and watch the level. Then restore the network record "
+                                  "and check the pump relay. Do not rule out an attack until the record has been "
+                                  "checked.")
         how = "has kept it running since it was switched OFF" if self.uncmd_failed_to_stop else \
             "started it although the controller commanded it OFF"
         return self._v("ATTACK", "Unauthorised pump control",
