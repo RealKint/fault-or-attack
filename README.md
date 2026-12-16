@@ -295,6 +295,8 @@ focus on alarm management on small equipment such as pumps and motors.
 
 The playbook is a snapshot of a shared document; it is a student proposal, not legal advice.
 
+The risks behind it are in [`docs/Risk register, RACI and PICERL.md`](<docs/Risk register, RACI and PICERL.md>): 21 risks for the tank, seen from the operator, maintenance, cyber team, HSE, security and management, each with its likelihood, severity, owner, the controls that exist today (tagged code, playbook or site), what is still a next step, and why the residual risk remains. The playbook's section 7 carries the same register in short form.
+
 ## Known limits
 
 Evidence log:
