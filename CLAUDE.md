@@ -5,9 +5,11 @@ Win the Hibiscus LEAP 2026 hackathon (Hibiscus Petroleum x Brunei Innovation Lab
 Theme: **safety for oil and gas critical infrastructure**.
 
 ## Our entry
-- Problem statement: **ICT: Cybersecurity and Resilience** — "How might we strengthen our
-  cybersecurity posture and build resilient digital operations?" (also touches Downstream
-  Oil & Gas safety and operational reliability).
+- Main problem statement: **Downstream Oil & Gas: Safety and Operational Reliability** — "How might we
+  enhance safety, reliability, and asset integrity across downstream facilities?"
+- Secondary focus: **ICT: Cybersecurity and Resilience** — "How might we strengthen our cybersecurity
+  posture and build resilient digital operations?" Lead with plant safety; cyber is one cause of an
+  unsafe tank, not the whole story.
 - Team of 2–3 HND Software Engineering students in Brunei.
 - Core idea: help operators tell a **fault** (send a technician) apart from a **cyberattack**
   (call the cybersecurity team and report to BruCERT) in an oil storage tank's control system.
